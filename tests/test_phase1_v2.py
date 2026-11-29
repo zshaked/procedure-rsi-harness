@@ -14,10 +14,13 @@ from phase1_harness_eval.adapters.upstream import (
     MetaHarnessWorkBuddyController,
 )
 from phase1_harness_eval.audit import (
+    BootstrapComparisonRow,
+    Gate1ReproductionResult,
     compute_base_noise_floor,
     compute_cohens_kappa,
     compute_comparative_bootstrap_table,
     evaluate_gate1_reproduction,
+    evaluate_gate2_comparative,
     export_blinded_audit_pack,
     verify_pinned_invariants,
 )
@@ -31,6 +34,8 @@ from phase1_harness_eval.ledger import (
 )
 from phase1_harness_eval.models import (
     ArmName,
+    FailureCluster,
+    HarnessLever,
     RegimeName,
     SplitType,
     TaskRollout,
@@ -209,6 +214,119 @@ class Phase1V2Tests(unittest.TestCase):
         b_rows = compute_comparative_bootstrap_table(broken_runs, nf, n_resamples=200)
         g1 = evaluate_gate1_reproduction(t_rows, b_rows, self.cfg)
         self.assertFalse(g1.passed)
+
+    # ---- v2.1 regression tests -------------------------------------------------------------
+
+    @staticmethod
+    def _row(track: str, arm: ArmName, bcm_ci: tuple[float, float], ex_ci=(-0.02, 0.01)):
+        lo = bcm_ci[0]
+        return BootstrapComparisonRow(
+            track=track,
+            regime=RegimeName.SYMMETRIC,
+            arm=arm,
+            n_tasks=40,
+            arm_mean_pts=75.0,
+            delta_vs_base_pts=3.0,
+            delta_vs_base_ci95=(-1.0, 7.0),
+            delta_vs_bcm_pts=(bcm_ci[0] + bcm_ci[1]) / 2,
+            delta_vs_bcm_ci95=bcm_ci,
+            observed_regression_rate=0.05,
+            base_noise_floor_rate=0.05,
+            excess_regression_rate=0.0,
+            excess_regression_ci95=ex_ci,
+            beats_bcm_by_mde=False,
+            significant_excess_regression=ex_ci[0] > 0,
+            beats_bcm_significantly=lo > 0,
+        )
+
+    def _gate2(self, rows):
+        g1 = Gate1ReproductionResult(passed=True, track_checks={}, rationale="")
+        labels = [(FailureCluster.UNVERIFIED_DELIVERABLE_WRITE,
+                   HarnessLever.DETERMINISTIC_VALIDATOR_OR_SCRIPT)] * 30
+        return evaluate_gate2_comparative(g1, True, rows, labels, 0.8, self.cfg)
+
+    def test_gate2_no_go_when_optimizer_significantly_beats_bcm_on_a_track(self) -> None:
+        # v2.0 said GO here (optimizer missed the full 10-pt MDE); v2.1 must say NO-GO.
+        rows = []
+        for t in ("code", "office"):
+            rows.append(self._row(t, ArmName.BASE_COMPUTE_MATCHED, (-3.0, 3.0)))
+            rows.append(self._row(t, ArmName.META_HARNESS, (-2.0, 4.0)))
+        rows.append(self._row("code", ArmName.HARNESS2, (1.5, 8.0)))  # significant, < MDE
+        rows.append(self._row("office", ArmName.HARNESS2, (-4.0, 5.0)))
+        g2 = self._gate2(rows)
+        self.assertFalse(g2.comparative_gap_or_excess_regression_ok)
+        self.assertFalse(g2.proceed_to_phase2)
+        self.assertEqual(g2.headroom_by_track, {"code": False, "office": True})
+
+    def test_gate2_go_when_headroom_on_every_track(self) -> None:
+        rows = []
+        for t in ("code", "office"):
+            rows.append(self._row(t, ArmName.BASE_COMPUTE_MATCHED, (-3.0, 3.0)))
+            rows.append(self._row(t, ArmName.HARNESS2, (-1.0, 6.0)))
+            rows.append(self._row(t, ArmName.META_HARNESS, (-2.0, 4.0)))
+        self.assertTrue(self._gate2(rows).proceed_to_phase2)
+
+    def test_gate2_go_on_significant_excess_regression(self) -> None:
+        rows = []
+        for t in ("code", "office"):
+            rows.append(self._row(t, ArmName.BASE_COMPUTE_MATCHED, (-3.0, 3.0)))
+            rows.append(self._row(t, ArmName.HARNESS2, (2.0, 9.0), ex_ci=(0.01, 0.08)))
+            rows.append(self._row(t, ArmName.META_HARNESS, (-2.0, 4.0)))
+        self.assertTrue(self._gate2(rows).proceed_to_phase2)
+
+    def test_gate2_no_go_when_arms_missing(self) -> None:
+        rows = [self._row(t, ArmName.HARNESS2, (-1.0, 6.0)) for t in ("code", "office")]
+        g2 = self._gate2(rows)
+        self.assertFalse(g2.proceed_to_phase2)
+        self.assertIn("code:meta_harness", g2.missing_arms)
+        self.assertIn("office:base_compute_matched", g2.missing_arms)
+
+    def test_plan_commands_uses_harness2_flags_and_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            self.assertEqual(cli_main(["plan-commands", "--output", td]), 0)
+            run = (Path(td) / "run_phase1_v2.sh").read_text(encoding="utf-8")
+            miss = (Path(td) / "run_missing_arms.sh").read_text(encoding="utf-8")
+        self.assertIn("--seed 3", run)
+        self.assertIn("--substrate oc", run)
+        self.assertIn("--split-file splits/wb_office.json --split test", run)
+        self.assertIn("harness2-judge --bench wb --subset code", run)
+        self.assertIn("--bases", run)
+        self.assertIn("scripts/split_tasks.py --bench wb --subset code --seed 42", run)
+        self.assertNotIn("best_of_k", run)
+        self.assertIn("NOT IMPLEMENTED: base_compute_matched", miss)
+        self.assertIn("NOT IMPLEMENTED: meta_harness", miss)
+        self.assertIn("exit 2", miss)
+
+    def test_gate1_office_tolerance_is_two_published_sd(self) -> None:
+        runs: list[TaskRollout] = []
+        for track, score in (("code", 73.0), ("office", 68.0)):  # office 6 pts low > 4.4 tol
+            for arm in (ArmName.BASE, ArmName.BASE_COMPUTE_MATCHED, ArmName.HARNESS2):
+                for t in range(10):
+                    for s in (1, 2, 3):
+                        runs.append(
+                            TaskRollout(
+                                task_id=f"{track}_{t}",
+                                benchmark="workbuddy",
+                                track=track,
+                                category="x",
+                                split=SplitType.HELD_OUT,
+                                arm=arm,
+                                regime=RegimeName.SYMMETRIC,
+                                seed=s,
+                                score_pct=score,
+                                rule_score_pct=score,
+                                judge_score_pct=None,
+                                rule_weight=1.0,
+                                executor_steps=10,
+                                tokens=TokenLedger(0, 10_000, 20_000, 0),
+                            )
+                        )
+        nf = compute_base_noise_floor(runs)
+        b_rows = compute_comparative_bootstrap_table(runs, nf, n_resamples=200)
+        g1 = evaluate_gate1_reproduction(summarize_per_track_pareto(runs), b_rows, self.cfg)
+        self.assertTrue(g1.track_checks["code"]["ok"])
+        self.assertFalse(g1.track_checks["office"]["ok"])
+        self.assertAlmostEqual(g1.track_checks["office"]["base_tolerance_pts"], 4.4)
 
 
 if __name__ == "__main__":

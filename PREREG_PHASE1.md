@@ -1,4 +1,4 @@
-# Pre-Registration v2: Compute-Matched Harness Audit on WorkBuddy-Bench (`PREREG_PHASE1`)
+# Pre-Registration v2.1: Compute-Matched Harness Audit on WorkBuddy-Bench (`PREREG_PHASE1`)
 
 ## 1. Research Question & Information Structure
 
@@ -12,7 +12,7 @@ At **matched total compute**, how much of the gain from offline harness search (
 2. **Published `Harness²` 50/50 Split**: Following Appendix B of [`Harness²`](https://arxiv.org/html/2610.14224v1), each dataset is split 50/50 within every role/category into **train (`dev`)** and **test (`held_out`)**:
    - `Code`: `40 dev` / `40 held_out`
    - `Office`: `25 dev` / `25 held_out`
-   - Whenever `google-research/harness2` exposes its exact split manifest after `harness2-setup wb`, `phase1-eval` imports that exact task ID partition verbatim and seals its SHA-256 hash.
+   - **v2.1:** the partition is produced by Harness²'s own `scripts/split_tasks.py --bench wb --subset {code,office} --seed 42` (default train fraction 0.5, stratified by domain), imported verbatim with `phase1-eval build-splits --harness2-split-dir`, and its SHA-256 sealed. That script puts `int(n/2)` tasks per domain in train and the rest in test, so the test halves may hold slightly more than 40/25 tasks; the exact counts are recorded, not forced. Every Harness² run is passed `--split-file … --split test`.
 3. **Separate Per-Track Reporting & Pinned Judge**:
    - **`Code` (`N = 40` test)**: 100% deterministic hidden unit-test pass fraction (`0–100` scale).
    - **`Office` (`N = 25` test)**: Composite per-task Rule–Judge score $S_i = w_i R_i + (1 - w_i) J_i$ with task-fixed deterministic rule weight $w_i \in [0.70, 0.95]$ and LLM judge weight $(1 - w_i) \in [0.05, 0.30]$ ([arXiv:2607.20911](https://arxiv.org/html/2607.20911v1)).
@@ -21,7 +21,8 @@ At **matched total compute**, how much of the gain from offline harness search (
    - **Executor substrate**: Pinned strictly to **`opencode`** across all 4 arms (`Codex` is excluded from Phase 1 to eliminate substrate confounds).
    - **Primary Phase 1 Model Regime**: **Symmetric cheap lane** (`solver = google-vertex/gemini-3.5-flash`, `improver = google-vertex/gemini-3.5-flash`, i.e., `HARNESS2_IMPROVER_MODEL=""`). The asymmetric Opus-4.8-editor regime is gated behind completing the symmetric lane cleanly within budget.
 5. **Seeds & Noise Floor**: Every arm (`base`, `base_compute_matched`, `harness2`, `meta_harness`) runs **`3` independent shuffled-order seeds** on the `65` test tasks (`195` test task-rollouts per arm). Pairwise differences across the 3 `base` seeds establish the empirical **`base`-vs-`base` rerun noise floor** (both score SD and task-level drop/discordance rate).
-6. **Minimum Claimable Effect Size (MDE)**: With `40` `Code` tasks and `25` `Office` tasks (`65` total), task-to-task variance dominates seed variance; **`10.0` points** (on the `0–100` scale) is pre-registered as the minimum claimable effect size for headline cross-arm wins.
+6. **Minimum Claimable Effect Size (MDE)**: task-to-task variance dominates seed variance, and each track is reported separately, so the MDE is set per track: **`10.0` points for `Code` (N≈40)** and **`15.0` points for `Office` (N≈25)** on the `0–100` scale. Smaller differences are reported with their CIs but are not claimed as wins.
+7. **Where each arm comes from (v2.1)**: `base` and `harness2` come from the same Harness² namespace per (track, seed): `harness2-judge --bases` scores the reference executions on the unmodified harness (`base`), and `harness2-judge` scores the adapted harness (`harness2`), so the two are paired on identical tasks and seeds. Each seed `s` is passed as `--seed s` with a separate `HARNESS2_RUNS_DIR`. `base_compute_matched` and `meta_harness` have **no upstream runner** in the Harness² release or WorkBuddy-Bench; they must be implemented (spec in `CHANGES_v2.1.md`) before any Gate 2 decision, and the analysis refuses to pass Gate 2 while either is missing.
 
 ## 3. Docker Architecture Preflight Gate (Mac mini / Apple Silicon)
 
@@ -71,18 +72,24 @@ All test rollouts where `harness2` or `meta_harness` scores `< 100.0` (up to `60
 ### Gate 1 — Setup & Baseline Reproduction Gate (Sanity Gate)
 Before interpreting any optimizer weakness:
 - Check `base` and `harness2` (`k=1`) on `Code` (`40` tasks) and `Office` (`25` tasks) against [`Harness²` Table 1 / Figure 8](https://arxiv.org/html/2610.14224v1) (`Gemini 3.5 Flash` + `OpenCode` reference `Base`: `73.4 ± 3.6` Code, `74.0 ± 2.2` Office; positive `Harness²` lift over `Base`).
-- **Rule**: `base` mean score must fall within `±7.5` points of published `Base` on both tracks, and `harness2 - base` 95% task-clustered bootstrap CI must **not** lie strictly below `0`. If violated, **halt and debug container/proxy/judge configuration** before drawing scientific conclusions.
+- **Rule (v2.1)**: on each track, `base` mean score must fall within **2× the published `Base` SD** of the published `Base` mean (`±7.2` Code, `±4.4` Office), and the `harness2 − base` **point estimate must be `≥ 0`**. If violated, **halt and debug container/proxy/judge configuration** before drawing scientific conclusions.
+- **Caveat**: the published `Harness²` rows in Table 1 used an Opus editor; this lane uses Flash as editor. A smaller lift than published is therefore expected and is not itself a setup failure, which is why only the sign of the lift is gated.
 
 ### Gate 2 — Comparative Go / No-Go Gate for Phase 2
 Using **task-clustered paired bootstrap 95% CIs** (`2,000` resamples over tasks, averaging the 3 seeds per task within each arm), advance to Phase 2 if and only if **all three** hold:
-1. **Comparative Compute-Matched Gap OR Excess Regression**:
-   - Either `harness2` and `meta_harness` fail to beat `base_compute_matched` by the `10.0`-point MDE (i.e., the 95% paired bootstrap CI lower bound for `Opt - Base_Compute_Matched` is `< +10.0` points—or includes `0`—on `Code` or `Office`), **OR**
+0. **All four arms present** on both tracks (otherwise NO-GO).
+1. **Comparative Compute-Matched Headroom OR Excess Regression (v2.1)**:
+   - Either **no optimizer significantly beats `base_compute_matched` on any track** (for every track and both optimizers, the 95% paired bootstrap CI lower bound of `Opt − Base_Compute_Matched` is `≤ 0`), **OR**
    - At least one optimizer's task regression rate exceeds the **`base`-vs-`base` seed discordance noise floor** with the 95% paired bootstrap CI of `ExcessRegression` strictly `> 0`.
+   - *Why changed from v2.0*: v2.0 passed this condition whenever any optimizer missed the full 10-point MDE on any track, which is nearly certain at N≈40/25 and made the condition vacuous.
 2. **Tight Structural Concentration**: The **top `<= 3` structural clusters** (excluding `one_off_reasoning`) contain **`>= 50.0%`** of blinded non-perfect optimizer trajectories.
 3. **Label Reliability**: Blinded double-labeled **Cohen's $\kappa \ge 0.60$**.
 
 ### Pre-Registered Phase 2 Exit Rule (What Counts as a Phase 2 Win)
 If Gate 2 triggers Phase 2 (controlled single-lever ablations on the top `<= 3` clusters), a targeted lever counts as validated **only if** on the held-out split:
-1. It achieves a **`>= 10.0`-point** paired gain on tasks belonging to its target failure cluster (95% bootstrap CI excluding `0`), **AND**
+1. It achieves a paired gain **`>=` the track MDE (10.0 Code / 15.0 Office)** on tasks belonging to its target failure cluster (95% bootstrap CI excluding `0`), **AND**
 2. Its excess regression rate on all remaining tasks does **not** exceed the `base`-vs-`base` rerun noise floor (95% CI upper bound of excess non-target regression `<= +2.0%`), **AND**
 3. On the overall track (`Code` or `Office`), it either improves score at lower-or-equal total tokens than `harness2` (`k=1`) or matches `harness2` within `±2.0` points at **`<= 50%`** of `harness2`'s online token spend.
+
+## Amendment log
+- **v2.1 (2026-11-29, before any paid run)**: Harness² split imported verbatim; `base` taken from `harness2-judge --bases` on the same namespace; `--seed`/`--substrate oc`/`--split-file` passed explicitly; fail-closed stubs for `base_compute_matched` and `meta_harness`; Gate 1 tolerance 2× published SD and sign-only lift check; Gate 2 comparative condition made non-vacuous and requires all four arms; per-track MDE (Code 10, Office 15).

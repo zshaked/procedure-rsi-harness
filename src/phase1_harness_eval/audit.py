@@ -6,7 +6,7 @@ import csv
 import json
 import random
 from collections import Counter
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from statistics import mean
 from typing import Any, Iterable
@@ -54,6 +54,7 @@ class BootstrapComparisonRow:
     excess_regression_ci95: tuple[float, float]
     beats_bcm_by_mde: bool
     significant_excess_regression: bool
+    beats_bcm_significantly: bool = False
 
 
 @dataclass(frozen=True)
@@ -79,6 +80,8 @@ class Gate2ComparativeResult:
     comparative_gap_or_excess_regression_ok: bool
     top_structural_clusters: list[tuple[str, int, float, str]]
     rationale: str
+    headroom_by_track: dict[str, bool] = field(default_factory=dict)
+    missing_arms: list[str] = field(default_factory=list)
 
 
 def verify_pinned_invariants(
@@ -157,7 +160,7 @@ def compute_comparative_bootstrap_table(
     rollouts: Iterable[TaskRollout],
     noise_floors: dict[tuple[str, RegimeName], BaseNoiseFloor],
     drop_threshold_pts: float = 10.0,
-    mde_pts: float = 10.0,
+    mde_pts: float | dict[str, float] = 10.0,
     n_resamples: int = 2000,
     seed: int = 20261129,
 ) -> list[BootstrapComparisonRow]:
@@ -181,6 +184,7 @@ def compute_comparative_bootstrap_table(
             continue
 
         nf = noise_floors[(track, regime)]
+        track_mde = float(mde_pts[track]) if isinstance(mde_pts, dict) else float(mde_pts)
 
         for arm in (ArmName.BASE_COMPUTE_MATCHED, ArmName.HARNESS2, ArmName.META_HARNESS):
             if arm not in arm_map:
@@ -275,8 +279,9 @@ def compute_comparative_bootstrap_table(
                     base_noise_floor_rate=noise_reg,
                     excess_regression_rate=ex_reg,
                     excess_regression_ci95=ci_ex,
-                    beats_bcm_by_mde=(mean(t_diff_bcm) >= mde_pts and ci_bcm[0] > 0.0),
+                    beats_bcm_by_mde=(mean(t_diff_bcm) >= track_mde and ci_bcm[0] > 0.0),
                     significant_excess_regression=(ci_ex[0] > 0.0),
+                    beats_bcm_significantly=(ci_bcm[0] > 0.0),
                 )
             )
     return results
@@ -289,7 +294,6 @@ def evaluate_gate1_reproduction(
     regime: RegimeName = RegimeName.SYMMETRIC,
 ) -> Gate1ReproductionResult:
     """Verify Base and Harness2 reproduce published Harness2 WorkBuddy-Bench baselines within tolerance."""
-    max_dev = float(config["gate1_reproduction"]["max_base_deviation_pts"])
     wb_tracks = config["workbuddy"]["tracks"]
     checks: dict[str, dict[str, Any]] = {}
     all_ok = True
@@ -318,10 +322,15 @@ def evaluate_gate1_reproduction(
             all_ok = False
             continue
 
+        # Tolerance: 2x the published Base SD (Code 7.2, Office 4.4), unless overridden.
+        tol = float(
+            config["gate1_reproduction"].get("base_tolerance_sd_multiple", 2.0)
+        ) * float(pub["base_sd"])
         base_diff = round(base_row.mean_score_pct - pub_base, 2)
-        base_ok = abs(base_diff) <= max_dev
-        # Harness2 vs Base 95% CI upper bound must be >= 0 (no catastrophic broken setup)
-        h2_ok = h2_boot.delta_vs_base_ci95[1] >= 0.0
+        base_ok = abs(base_diff) <= tol
+        # Published Harness2 lift used an Opus editor; the symmetric lane uses Flash as editor,
+        # so only the direction is checked: the point estimate of Harness2 - Base must be >= 0.
+        h2_ok = h2_boot.delta_vs_base_pts >= 0.0
         track_ok = base_ok and h2_ok
         if not track_ok:
             all_ok = False
@@ -330,6 +339,7 @@ def evaluate_gate1_reproduction(
             "observed_base_mean": base_row.mean_score_pct,
             "published_base_mean": pub_base,
             "base_deviation_pts": base_diff,
+            "base_tolerance_pts": round(tol, 2),
             "observed_h2_delta_pts": h2_boot.delta_vs_base_pts,
             "h2_delta_ci95": h2_boot.delta_vs_base_ci95,
         }
@@ -337,12 +347,12 @@ def evaluate_gate1_reproduction(
     if all_ok:
         rationale = (
             "GATE 1 PASSED: Base scores align with published Harness2 Table 1 within tolerance "
-            "and Harness2 reproduces non-negative lift on both Code and Office."
+            "(2x published SD) and the Harness2 - Base point estimate is >= 0 on both tracks."
         )
     else:
         rationale = (
-            "GATE 1 FAILED (SETUP / REPRODUCTION MISMATCH): Base deviated > "
-            f"{max_dev:.1f} pts from published Table 1 or Harness2 95% CI fell strictly below Base. "
+            "GATE 1 FAILED (SETUP / REPRODUCTION MISMATCH): Base deviated more than 2x the "
+            "published Base SD from Table 1, or the Harness2 - Base point estimate was negative. "
             "Debug Harbor/OpenCode/Judge setup before interpreting failure clusters."
         )
     return Gate1ReproductionResult(passed=all_ok, track_checks=checks, rationale=rationale)
@@ -540,11 +550,27 @@ def evaluate_gate2_comparative(
     opt_boots = [
         b for b in boot_rows if b.arm in {ArmName.HARNESS2, ArmName.META_HARNESS}
     ]
-    # Comparative condition: optimizers fail to beat Base-Compute-Matched by MDE on at least one track,
-    # OR at least one optimizer shows significant excess regression above Base-vs-Base noise floor.
-    fails_to_beat_bcm_by_mde = any(not b.beats_bcm_by_mde for b in opt_boots)
+    tracks = sorted({b.track for b in boot_rows})
+    required = {ArmName.BASE_COMPUTE_MATCHED, ArmName.HARNESS2, ArmName.META_HARNESS}
+    missing_arms = sorted(
+        f"{t}:{a.value}"
+        for t in (tracks or ["code", "office"])
+        for a in required
+        if not any(b.track == t and b.arm == a for b in boot_rows)
+    )
+    arms_ok = not missing_arms
+    # Headroom on a track = no optimizer significantly beats Base-Compute-Matched there
+    # (95% CI lower bound of Opt - BCM <= 0). The comparative condition requires headroom on
+    # EVERY track, or a significant excess regression above the Base-vs-Base noise floor.
+    # (v2.0 used "fails to beat BCM by the full MDE on any track", which is nearly always true
+    # at N=40/25 and made this condition vacuous.)
+    headroom_by_track = {
+        t: not any(b.beats_bcm_significantly for b in opt_boots if b.track == t)
+        for t in tracks
+    }
+    headroom_all = bool(headroom_by_track) and all(headroom_by_track.values())
     has_sig_excess_reg = any(b.significant_excess_regression for b in opt_boots)
-    comp_ok = bool(opt_boots) and (fails_to_beat_bcm_by_mde or has_sig_excess_reg)
+    comp_ok = arms_ok and bool(opt_boots) and (headroom_all or has_sig_excess_reg)
 
     total_labeled = len(resolved_labels)
     struct_counts: Counter[FailureCluster] = Counter()
@@ -572,7 +598,8 @@ def evaluate_gate2_comparative(
     ]
 
     proceed = (
-        gate1.passed
+        arms_ok
+        and gate1.passed
         and invariants_ok
         and comp_ok
         and conc_ok
@@ -580,13 +607,16 @@ def evaluate_gate2_comparative(
     )
 
     reasons: list[str] = []
+    if not arms_ok:
+        reasons.append("missing arm results: " + ", ".join(missing_arms))
     if not gate1.passed:
         reasons.append("Gate 1 setup reproduction failed")
     if not invariants_ok:
         reasons.append("executor substrate or judge model was not pinned across arms")
-    if not comp_ok:
+    if arms_ok and not comp_ok:
         reasons.append(
-            "optimizers already beat Base-Compute-Matched by >= MDE with zero excess regression"
+            "an optimizer significantly beats Base-Compute-Matched on at least one track "
+            "and no optimizer shows significant excess regression"
         )
     if not conc_ok:
         reasons.append(
@@ -616,6 +646,8 @@ def evaluate_gate2_comparative(
         comparative_gap_or_excess_regression_ok=comp_ok,
         top_structural_clusters=top_formatted,
         rationale=rationale,
+        headroom_by_track=headroom_by_track,
+        missing_arms=missing_arms,
     )
 
 

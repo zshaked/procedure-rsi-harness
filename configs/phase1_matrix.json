@@ -1,11 +1,14 @@
 {
   "experiment_id": "phase1_wb_v2_compute_matched_audit",
-  "version": "2.0",
+  "version": "2.1",
   "seed": 20261129,
   "replicates": 3,
   "pinned_executor_substrate": "opencode",
   "pinned_judge_model": "gemini-3.5-flash",
-  "minimum_claimable_effect_pts": 10.0,
+  "minimum_claimable_effect_pts": {
+    "code": 10.0,
+    "office": 15.0
+  },
   "budget": {
     "hard_cap_usd": 500.0,
     "warn_threshold_usd": 400.0,
@@ -39,7 +42,7 @@
   "workbuddy": {
     "repo_env_var": "WORKBUDDY_ROOT",
     "harness2_env_var": "HARNESS2_ROOT",
-    "split_mode": "harness2_published_50_50_by_category",
+    "split_mode": "harness2_split_tasks_py_seed42_imported_verbatim",
     "tracks": {
       "code": {
         "total_tasks": 80,
@@ -71,7 +74,9 @@
           "harness2_k1_opuseditor_sd": 3.1
         }
       }
-    }
+    },
+    "harness2_split_seed": 42,
+    "note_published_harness2_numbers": "Table 1 Harness2 rows used an Opus editor; the symmetric lane uses Flash as editor, so Gate 1 checks only the sign of the Harness2 lift."
   },
   "docker_preflight": {
     "sample_code_tasks": 2,
@@ -79,15 +84,19 @@
     "max_seconds_per_smoke_task": 180.0
   },
   "gate1_reproduction": {
-    "max_base_deviation_pts": 7.5,
-    "require_non_negative_harness2_ci_upper": true
+    "base_tolerance_sd_multiple": 2.0,
+    "harness2_check": "point_estimate_delta_vs_base_ge_0"
   },
   "gate2_comparative": {
     "bootstrap_resamples": 2000,
     "regression_drop_threshold_pts": 10.0,
-    "mde_pts": 10.0,
     "max_top_structural_clusters": 3,
-    "min_top3_concentration": 0.50,
-    "min_cohens_kappa": 0.60
+    "min_top3_concentration": 0.5,
+    "min_cohens_kappa": 0.6,
+    "mde_pts_by_track": {
+      "code": 10.0,
+      "office": 15.0
+    },
+    "comparative_rule": "headroom on EVERY track (no optimizer's Opt-BCM 95% CI lower bound > 0) OR significant excess regression; all 4 arms required"
   }
 }

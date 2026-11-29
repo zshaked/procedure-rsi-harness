@@ -59,6 +59,22 @@ class Harness2WorkBuddyAdapter:
             "HARNESS2_RUNS_DIR": str(run_dir),
         }
 
+    @staticmethod
+    def split_file_path(track: str) -> str:
+        return f"splits/wb_{track}.json"
+
+    def plan_split(self, track: str, split_seed: int = 42) -> list[str]:
+        """Harness2's own stratified 50/50 partition (scripts/split_tasks.py, default seed 42).
+
+        split_tasks.py refuses to overwrite, so the command is guarded. The resulting file is the
+        published-style split; import it with `phase1-eval build-splits --harness2-split-dir`.
+        """
+        out = self.split_file_path(track)
+        return [
+            f"[ -f {shlex.quote(out)} ] || python scripts/split_tasks.py --bench wb "
+            f"--subset {shlex.quote(track)} --seed {int(split_seed)} --output {shlex.quote(out)}"
+        ]
+
     def plan_sweep(
         self,
         track: str,
@@ -71,6 +87,13 @@ class Harness2WorkBuddyAdapter:
         mode: str = "parallel",
         executor_substrate: str = "opencode",
     ) -> CommandPlan:
+        """One Harness2 namespace per (track, regime, seed), restricted to the test split.
+
+        The same namespace yields BOTH arms: `harness2-judge --bases` scores the reference
+        (unmodified-harness) executions -> Base arm; plain `harness2-judge` scores the adapted
+        harness -> Harness2 arm. Base and Harness2 are therefore paired on identical tasks/seeds.
+        Flags verified against google-research/harness2 cli/_common.py and cli/run_sweep.py.
+        """
         if track not in {"code", "office"}:
             raise ValueError(f"Phase 1 v2 restricts WorkBuddy tracks to code|office; got {track}")
         if executor_substrate != "opencode":
@@ -85,22 +108,27 @@ class Harness2WorkBuddyAdapter:
             track=track,
             seed=seed,
         )
-        arg_str = (
-            f"--bench wb --subset {shlex.quote(track)} "
-            f"--k {int(k)} --mode {shlex.quote(mode)}"
+        ident = (
+            f"--bench wb --subset {shlex.quote(track)} --substrate oc "
+            f"--k {int(k)} --mode {shlex.quote(mode)} --seed {int(seed)}"
         )
+        split = f"--split-file {shlex.quote(self.split_file_path(track))} --split test"
         cmds = [
-            "harness2-check --bench wb",
-            f"harness2 {arg_str} --dry-run",
-            f"harness2 {arg_str}",
-            f"harness2-judge {arg_str}",
-            f"harness2-report {arg_str}",
+            f"harness2-check --bench wb --subset {shlex.quote(track)} --substrate oc",
+            f"harness2 {ident} {split} --dry-run",
+            f"harness2 {ident} {split}",
+            f"harness2-judge {ident} --bases",
+            f"harness2-judge {ident}",
+            f"harness2-report {ident}",
         ]
         return CommandPlan(
             arm=ArmName.HARNESS2,
             regime=regime,
             track=track,
-            description=f"Harness2 (wb/{track}, k={k}, {regime.value}, seed={seed}, opencode)",
+            description=(
+                f"Base + Harness2 (wb/{track}, k={k}, {regime.value}, seed={seed}, opencode; "
+                "base from --bases on the same namespace)"
+            ),
             cwd=str(self.repo_root),
             env_overrides=env,
             commands=cmds,
@@ -185,7 +213,14 @@ class Harness2WorkBuddyAdapter:
 
 
 class WorkBuddyHarborAdapter:
-    """Harbor job planner for Base and Base-Compute-Matched (Best-of-k with anonymized selector)."""
+    """DEPRECATED in v2.1 -- not used by plan-commands.
+
+    v2.0 planned Base and Base-Compute-Matched as WorkBuddy run.sh jobs with `best_of_k` and
+    `anonymized_selector` fields. Neither field is known to exist in WorkBuddy's job format, and
+    the job files were written outside the WorkBuddy repo, so an unrecognised field would have
+    silently turned Best-of-4 into a second Base run. Base now comes from Harness2's
+    `--bases`; Base-Compute-Matched needs its own runner (see NotImplementedArmPlanner).
+    """
 
     def __init__(self, repo_root: Path) -> None:
         self.repo_root = repo_root
@@ -334,3 +369,41 @@ class MetaHarnessWorkBuddyController:
             encoding="utf-8",
         )
         return out
+
+
+class NotImplementedArmPlanner:
+    """Fail-closed placeholder for arms with no verified upstream runner.
+
+    Neither google-research/harness2 (release checked: no best-of-k or Meta-Harness entry point)
+    nor WorkBuddy-Bench ships a runner for these arms, so plan-commands emits a step that exits
+    non-zero instead of a command that might silently run the wrong thing.
+    """
+
+    SPECS = {
+        ArmName.BASE_COMPUTE_MATCHED: (
+            "Base-Compute-Matched (Best-of-4): per test task, run the unmodified opencode harness "
+            "4x (same R=4 rollouts Harness2 k=1 spends), then pick ONE deliverable with an "
+            "anonymized selector that sees deliverables but no scores (reuse harness2.core."
+            "selection.run_selection over the 4 base runs, with no harness edits). Token cap per "
+            "task = Harness2 k=1 mean online tokens (ledger.derive_compute_matched_budgets)."
+        ),
+        ArmName.META_HARNESS: (
+            "Meta-Harness: run stanford-iris-lab/meta-harness proposer search on the TRAIN split "
+            "only (ground-truth scores allowed), offline token cap = Harness2 online probe spend "
+            "(MetaHarnessWorkBuddyController enforces it), accept a candidate only if it beats "
+            "the frontier by >= 1.0 pt, then freeze it and run the test split for each seed."
+        ),
+    }
+
+    def plan(self, arm: ArmName, regime: RegimeName, track: str, seed: int) -> CommandPlan:
+        spec = self.SPECS[arm]
+        msg = f"NOT IMPLEMENTED: {arm.value} runner for wb/{track} seed {seed}. {spec}"
+        return CommandPlan(
+            arm=arm,
+            regime=regime,
+            track=track,
+            description=f"{arm.value} (wb/{track}, {regime.value}, seed={seed}) -- runner missing",
+            cwd=".",
+            env_overrides={},
+            commands=[f"echo {shlex.quote(msg)} >&2", "exit 2"],
+        )

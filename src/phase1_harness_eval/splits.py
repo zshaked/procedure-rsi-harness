@@ -164,11 +164,19 @@ def split_50_50_by_category(
                     source_path=src_path,
                 )
             )
+        unknown = explicit_test_ids - {t[0] for t in items}
+        if unknown:
+            raise ValueError(
+                f"[{benchmark}/{track}] Harness2 split lists {len(unknown)} test IDs not found in "
+                f"the installed tasks (e.g. {sorted(unknown)[:3]})."
+            )
         held_cnt = sum(1 for s in specs if s.split == SplitType.HELD_OUT)
         if held_cnt != target_held_out:
-            raise ValueError(
-                f"[{benchmark}/{track}] Explicit Harness2 test ID list produced {held_cnt} "
-                f"held-out tasks, expected {target_held_out}."
+            # Harness2's split_tasks.py puts int(n * 0.5) per domain in train and the rest in
+            # test, so odd-sized domains make the test half slightly larger. Accept and report.
+            print(
+                f"[{benchmark}/{track}] note: Harness2 split has {held_cnt} test tasks "
+                f"(nominal {target_held_out}); using it verbatim."
             )
         return specs
 

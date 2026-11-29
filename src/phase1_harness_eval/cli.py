@@ -10,7 +10,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from .adapters.upstream import Harness2WorkBuddyAdapter, WorkBuddyHarborAdapter
+from .adapters.upstream import CommandPlan, Harness2WorkBuddyAdapter, NotImplementedArmPlanner
 from .adapters.wb_smoke_sim import run_workbuddy_pipeline_smoke
 from .audit import (
     compute_base_noise_floor,
@@ -71,7 +71,12 @@ def cmd_build_splits(args: argparse.Namespace) -> int:
     wb_cfg = cfg["workbuddy"]["tracks"]
 
     explicit_map: dict[str, set[str]] | None = None
-    if args.harness2_test_ids_json:
+    if args.harness2_split_dir:
+        explicit_map = {}
+        for track in ("code", "office"):
+            f = Path(args.harness2_split_dir) / f"wb_{track}.json"
+            explicit_map[track] = set(json.loads(f.read_text(encoding="utf-8"))["test"])
+    elif args.harness2_test_ids_json:
         raw_ids = json.loads(Path(args.harness2_test_ids_json).read_text(encoding="utf-8"))
         explicit_map = {k: set(v) for k, v in raw_ids.items()}
 
@@ -105,57 +110,56 @@ def cmd_build_splits(args: argparse.Namespace) -> int:
     out = Path(args.output)
     manifest.save(out)
     print(
-        f"[build-splits] Sealed 65/65 split ({len(manifest.dev_tasks)} dev / "
+        f"[build-splits] Sealed split ({len(manifest.dev_tasks)} dev / "
         f"{len(manifest.held_out_tasks)} held_out) -> {out} (sha256={manifest.sha256[:12]}...)"
     )
     return 0
 
 
+def _write_plan_script(path: Path, plans: list) -> None:
+    lines = ["#!/usr/bin/env bash", "set -euo pipefail", ""]
+    for p in plans:
+        lines.append(f"# {p.description}")
+        lines.append(f"pushd {p.cwd} >/dev/null")
+        env_str = " ".join(f"{k}='{v}'" for k, v in sorted(p.env_overrides.items()))
+        for c in p.commands:
+            lines.append(f"{env_str} {c}".strip())
+        lines.append("popd >/dev/null\n")
+    path.write_text("\n".join(lines), encoding="utf-8")
+
+
 def cmd_plan_commands(args: argparse.Namespace) -> int:
     cfg = _load_cfg(args.config)
-    manifest = (
-        SplitManifest.load(Path(args.manifest))
-        if args.manifest
-        else build_workbuddy_v2_catalog_manifest(cfg)
-    )
     out_dir = Path(args.output)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    wb_root = Path(os.environ.get("WORKBUDDY_ROOT", "/path/to/workbuddy-bench"))
     h2_root = Path(os.environ.get("HARNESS2_ROOT", "/path/to/harness2"))
-    wb_adapter = WorkBuddyHarborAdapter(wb_root)
     h2_adapter = Harness2WorkBuddyAdapter(h2_root, out_dir / "harness2_runs")
+    stub = NotImplementedArmPlanner()
+    split_seed = int(cfg["workbuddy"].get("harness2_split_seed", 42))
 
-    plans = []
+    runnable = []
+    missing = []
     seeds = int(cfg["replicates"])
     for r_key, r_cfg in cfg["regimes"].items():
         if not r_cfg.get("enabled", True):
             continue
         regime = RegimeName(r_key)
         for track in ("code", "office"):
-            test_ids = [
-                t.task_id
-                for t in manifest.tasks_for_track(track, split=None)
-                if t.split.value == "held_out"
-            ]
+            # Split once per track, inside the Harness2 checkout.
+            runnable.append(
+                CommandPlan(
+                    arm=ArmName.HARNESS2,
+                    regime=regime,
+                    track=track,
+                    description=f"Harness2 split_tasks.py partition for wb/{track} (seed {split_seed})",
+                    cwd=str(h2_root),
+                    env_overrides={},
+                    commands=h2_adapter.plan_split(track, split_seed),
+                )
+            )
             for s in range(1, seeds + 1):
-                for arm, k_best in ((ArmName.BASE, 1), (ArmName.BASE_COMPUTE_MATCHED, 4)):
-                    slug = f"wb_{track}_{regime.value}_{arm.value}_s{s}"
-                    job_file = out_dir / "harbor_jobs" / f"{slug}.job.yaml"
-                    job_file.parent.mkdir(parents=True, exist_ok=True)
-                    job_file.write_text(
-                        wb_adapter.render_job_yaml(
-                            model_ref=r_cfg["solver_model"],
-                            track=track,
-                            task_ids=test_ids,
-                            executor_substrate=cfg["pinned_executor_substrate"],
-                            judge_model=cfg["pinned_judge_model"],
-                            best_of_k=k_best,
-                        ),
-                        encoding="utf-8",
-                    )
-                    plans.append(wb_adapter.plan_job(slug, arm, regime, track))
-                plans.append(
+                runnable.append(
                     h2_adapter.plan_sweep(
                         track=track,
                         regime=regime,
@@ -168,18 +172,21 @@ def cmd_plan_commands(args: argparse.Namespace) -> int:
                         executor_substrate=cfg["pinned_executor_substrate"],
                     )
                 )
+                for arm in (ArmName.BASE_COMPUTE_MATCHED, ArmName.META_HARNESS):
+                    missing.append(stub.plan(arm, regime, track, s))
 
-    sh_path = out_dir / "run_phase1_v2.sh"
-    lines = ["#!/usr/bin/env bash", "set -euo pipefail", ""]
-    for p in plans:
-        lines.append(f"# {p.description}")
-        lines.append(f"pushd {p.cwd} >/dev/null")
-        env_str = " ".join(f"{k}='{v}'" for k, v in sorted(p.env_overrides.items()))
-        for c in p.commands:
-            lines.append(f"{env_str} {c}".strip())
-        lines.append("popd >/dev/null\n")
-    sh_path.write_text("\n".join(lines), encoding="utf-8")
-    print(f"[plan-commands] Wrote {len(plans)} pinned-opencode command plans -> {sh_path}")
+    run_path = out_dir / "run_phase1_v2.sh"
+    _write_plan_script(run_path, runnable)
+    miss_path = out_dir / "run_missing_arms.sh"
+    _write_plan_script(miss_path, missing)
+    print(
+        f"[plan-commands] Wrote {len(runnable)} Base+Harness2 plans -> {run_path} "
+        "(Base = `harness2-judge --bases` on the same namespace)."
+    )
+    print(
+        f"[plan-commands] WARNING: {len(missing)} Base-Compute-Matched / Meta-Harness plans have "
+        f"no runner yet; {miss_path} exits non-zero. Gate 2 cannot pass without them."
+    )
     return 0
 
 
@@ -218,7 +225,7 @@ def cmd_analyze(args: argparse.Namespace) -> int:
         rollouts,
         noise_floors=noise_floors,
         drop_threshold_pts=float(g2_cfg["regression_drop_threshold_pts"]),
-        mde_pts=float(g2_cfg["mde_pts"]),
+        mde_pts={k: float(v) for k, v in g2_cfg["mde_pts_by_track"].items()},
         n_resamples=int(g2_cfg["bootstrap_resamples"]),
         seed=int(cfg["seed"]),
     )
@@ -293,7 +300,7 @@ def cmd_smoke_test(args: argparse.Namespace) -> int:
             w.writerows(rows)
 
     print(
-        f"[smoke-test] Simulated 4 arms × 3 seeds across 40 Code + 25 Office test tasks "
+        f"[smoke-test] SIMULATED DATA, NOT EVIDENCE: 4 arms × 3 seeds across 40 Code + 25 Office test tasks "
         f"(simulated spend=${tracker.spent_usd:.2f} / cap=${tracker.hard_cap_usd:.2f})."
     )
     return cmd_analyze(
@@ -327,6 +334,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_sp.add_argument("--config", default=default_cfg)
     p_sp.add_argument("--from-live-repos", action="store_true")
     p_sp.add_argument("--harness2-test-ids-json", default="")
+    p_sp.add_argument(
+        "--harness2-split-dir",
+        default="",
+        help="directory holding wb_code.json / wb_office.json from Harness2 scripts/split_tasks.py",
+    )
     p_sp.add_argument("--output", required=True)
     p_sp.set_defaults(func=cmd_build_splits)
 
