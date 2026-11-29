@@ -1,0 +1,215 @@
+"""Comprehensive unit & integration tests for Phase 1 v2 WorkBuddy-Bench evaluation."""
+
+from __future__ import annotations
+
+import csv
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from phase1_harness_eval.adapters.upstream import (
+    Harness2WorkBuddyAdapter,
+    MetaHarnessCandidateRecord,
+    MetaHarnessWorkBuddyController,
+)
+from phase1_harness_eval.audit import (
+    compute_base_noise_floor,
+    compute_cohens_kappa,
+    compute_comparative_bootstrap_table,
+    evaluate_gate1_reproduction,
+    export_blinded_audit_pack,
+    verify_pinned_invariants,
+)
+from phase1_harness_eval.cli import main as cli_main
+from phase1_harness_eval.docker_check import run_docker_preflight_check
+from phase1_harness_eval.ledger import (
+    BudgetCapExceededError,
+    BudgetTracker,
+    estimate_sweep_cost_table,
+    summarize_per_track_pareto,
+)
+from phase1_harness_eval.models import (
+    ArmName,
+    RegimeName,
+    SplitType,
+    TaskRollout,
+    TokenLedger,
+)
+from phase1_harness_eval.splits import build_workbuddy_v2_catalog_manifest
+
+
+class Phase1V2Tests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.cfg_path = Path(__file__).resolve().parents[1] / "configs" / "phase1_matrix.json"
+        self.cfg = json.loads(self.cfg_path.read_text(encoding="utf-8"))
+
+    def test_harness2_published_40_25_split_and_explicit_import(self) -> None:
+        manifest = build_workbuddy_v2_catalog_manifest(self.cfg)
+        self.assertEqual(len(manifest.tasks_for_track("code", SplitType.DEV)), 40)
+        self.assertEqual(len(manifest.tasks_for_track("code", SplitType.HELD_OUT)), 40)
+        self.assertEqual(len(manifest.tasks_for_track("office", SplitType.DEV)), 25)
+        self.assertEqual(len(manifest.tasks_for_track("office", SplitType.HELD_OUT)), 25)
+        manifest.verify_no_leakage()
+
+        # Verify Office tasks preserve per-task rule_weight in [0.70, 0.95]
+        office_weights = [
+            t.rule_weight for t in manifest.tasks_for_track("office", SplitType.HELD_OUT)
+        ]
+        self.assertTrue(all(0.70 <= w <= 0.95 for w in office_weights))
+        self.assertGreater(len(set(office_weights)), 1)
+
+    def test_hard_usd_budget_cap_and_cost_table(self) -> None:
+        rows, total_usd = estimate_sweep_cost_table(self.cfg)
+        self.assertEqual(len(rows), 8)  # 1 enabled symmetric regime x 2 tracks x 4 arms
+        self.assertLessEqual(total_usd, float(self.cfg["budget"]["hard_cap_usd"]))
+
+        tracker = BudgetTracker(hard_cap_usd=10.0)
+        tracker.record(TokenLedger(online_probe_tokens=100_000, api_cost_usd=6.5), "step1")
+        with self.assertRaises(BudgetCapExceededError):
+            tracker.record(TokenLedger(judge_eval_tokens=50_000, api_cost_usd=4.0), "step2")
+
+    def test_docker_preflight_pass_and_rosetta_failure_fallback(self) -> None:
+        def ok_runner(cmd: list[str], timeout: float) -> tuple[int, str, str, float, bool]:
+            if cmd[:2] == ["docker", "info"]:
+                return 0, "aarch64\n", "", 0.05, False
+            return 0, "x86_64\nOK\n", "", 1.2, False
+
+        rep_ok = run_docker_preflight_check(runner=ok_runner)
+        self.assertTrue(rep_ok.passed)
+        self.assertTrue(rep_ok.rosetta_amd64_ok)
+
+        def broken_rosetta(cmd: list[str], timeout: float) -> tuple[int, str, str, float, bool]:
+            if cmd[:2] == ["docker", "info"]:
+                return 0, "aarch64\n", "", 0.05, False
+            return 1, "", "exec /usr/bin/uname: exec format error", 0.4, False
+
+        rep_bad = run_docker_preflight_check(runner=broken_rosetta)
+        self.assertFalse(rep_bad.passed)
+        self.assertIn("FALLBACK TO X86_64 CLOUD VM", rep_bad.recommendation)
+
+    def test_pinned_substrate_and_judge_enforcement(self) -> None:
+        h2 = Harness2WorkBuddyAdapter(Path("/h2"), Path("/runs"))
+        with self.assertRaises(ValueError):
+            h2.plan_sweep(
+                track="code",
+                regime=RegimeName.SYMMETRIC,
+                solver_model="google-vertex/gemini-3.5-flash",
+                improver_model="",
+                executor_substrate="codex",
+            )
+        with self.assertRaises(ValueError):
+            h2.plan_sweep(
+                track="office",
+                regime=RegimeName.SYMMETRIC,
+                solver_model="google-vertex/gemini-3.5-flash",
+                improver_model="",
+                judge_model="gpt-5.4",
+            )
+
+        bad_rollout = TaskRollout(
+            task_id="wb_office_001",
+            benchmark="workbuddy",
+            track="office",
+            category="document_operations",
+            split=SplitType.HELD_OUT,
+            arm=ArmName.BASE,
+            regime=RegimeName.SYMMETRIC,
+            seed=1,
+            score_pct=70.0,
+            rule_score_pct=70.0,
+            judge_score_pct=70.0,
+            rule_weight=0.80,
+            executor_steps=20,
+            tokens=TokenLedger(0, 0, 50_000, 10_000),
+            executor_substrate="codex",
+        )
+        ok, violations = verify_pinned_invariants([bad_rollout])
+        self.assertFalse(ok)
+        self.assertEqual(len(violations), 1)
+
+    def test_meta_harness_margin_acceptance_rule(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ctrl = MetaHarnessWorkBuddyController(
+                Path(tmp), max_offline_tokens=500_000, acceptance_margin_pts=1.0
+            )
+            self.assertTrue(
+                ctrl.register_candidate(
+                    MetaHarnessCandidateRecord(0, "seed", 73.0, 0, 100_000, 0, 0.1, [])
+                )
+            )
+            # +0.6 pts (< 1.0 margin) must NOT replace frontier
+            self.assertFalse(
+                ctrl.register_candidate(
+                    MetaHarnessCandidateRecord(1, "small_gain", 73.6, 20_000, 100_000, 0, 0.1, ["a"])
+                )
+            )
+            self.assertEqual(ctrl.best_candidate.snapshot_id, "seed")
+            # +1.2 pts (>= 1.0 margin) replaces frontier
+            self.assertTrue(
+                ctrl.register_candidate(
+                    MetaHarnessCandidateRecord(2, "clear_gain", 74.2, 20_000, 100_000, 0, 0.1, ["b"])
+                )
+            )
+            self.assertEqual(ctrl.best_candidate.snapshot_id, "clear_gain")
+
+    def test_blinded_export_strips_arm_and_cohens_kappa(self) -> None:
+        kappa_perfect = compute_cohens_kappa(["a", "b", "a", "c"], ["a", "b", "a", "c"])
+        self.assertEqual(kappa_perfect, 1.0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            rc = cli_main(
+                ["smoke-test", "--config", str(self.cfg_path), "--output", str(tmp_dir)]
+            )
+            self.assertEqual(rc, 0)
+
+            ws_a = tmp_dir / "blind_audit" / "blinded_worksheet_annotator_A.csv"
+            with ws_a.open("r", encoding="utf-8") as fh:
+                reader = csv.DictReader(fh)
+                cols = reader.fieldnames or []
+                self.assertNotIn("arm", cols)
+                self.assertNotIn("regime", cols)
+                self.assertNotIn("adopted_components", cols)
+
+            summary = json.loads(
+                (tmp_dir / "phase1_v2_summary.json").read_text(encoding="utf-8")
+            )
+            self.assertTrue(summary["gate1"]["passed"])
+            self.assertGreaterEqual(summary["gate2"]["cohens_kappa"], 0.60)
+            # Verify Code and Office appear as separate rows in track_pareto
+            tracks_seen = {r["track"] for r in summary["track_pareto"]}
+            self.assertEqual(tracks_seen, {"code", "office"})
+
+    def test_gate1_fails_when_base_deviates_from_published_table1(self) -> None:
+        broken_runs: list[TaskRollout] = []
+        for arm in (ArmName.BASE, ArmName.BASE_COMPUTE_MATCHED, ArmName.HARNESS2):
+            for t in range(10):
+                for s in (1, 2, 3):
+                    broken_runs.append(
+                        TaskRollout(
+                            task_id=f"c_{t}",
+                            benchmark="workbuddy",
+                            track="code",
+                            category="developer",
+                            split=SplitType.HELD_OUT,
+                            arm=arm,
+                            regime=RegimeName.SYMMETRIC,
+                            seed=s,
+                            score_pct=35.0,  # ~38 pts below published 73.4!
+                            rule_score_pct=35.0,
+                            judge_score_pct=None,
+                            rule_weight=1.0,
+                            executor_steps=10,
+                            tokens=TokenLedger(0, 10_000, 20_000, 0),
+                        )
+                    )
+        t_rows = summarize_per_track_pareto(broken_runs)
+        nf = compute_base_noise_floor(broken_runs)
+        b_rows = compute_comparative_bootstrap_table(broken_runs, nf, n_resamples=200)
+        g1 = evaluate_gate1_reproduction(t_rows, b_rows, self.cfg)
+        self.assertFalse(g1.passed)
+
+
+if __name__ == "__main__":
+    unittest.main()

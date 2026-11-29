@@ -1,0 +1,93 @@
+{
+  "experiment_id": "phase1_wb_v2_compute_matched_audit",
+  "version": "2.0",
+  "seed": 20261129,
+  "replicates": 3,
+  "pinned_executor_substrate": "opencode",
+  "pinned_judge_model": "gemini-3.5-flash",
+  "minimum_claimable_effect_pts": 10.0,
+  "budget": {
+    "hard_cap_usd": 500.0,
+    "warn_threshold_usd": 400.0,
+    "pricing_per_1m_tokens_usd": {
+      "solver_blended": 0.75,
+      "improver_blended": 0.75,
+      "judge_blended": 0.75
+    }
+  },
+  "regimes": {
+    "symmetric": {
+      "enabled": true,
+      "solver_model": "google-vertex/gemini-3.5-flash",
+      "improver_model": "google-vertex/gemini-3.5-flash",
+      "judge_model": "gemini-3.5-flash"
+    },
+    "asymmetric": {
+      "enabled": false,
+      "unlock_rule": "Enable only after symmetric regime completes cleanly within hard_cap_usd.",
+      "solver_model": "google-vertex/gemini-3.5-flash",
+      "improver_model": "anthropic/claude-opus-4-8",
+      "judge_model": "gemini-3.5-flash"
+    }
+  },
+  "arms": [
+    "base",
+    "base_compute_matched",
+    "harness2",
+    "meta_harness"
+  ],
+  "workbuddy": {
+    "repo_env_var": "WORKBUDDY_ROOT",
+    "harness2_env_var": "HARNESS2_ROOT",
+    "split_mode": "harness2_published_50_50_by_category",
+    "tracks": {
+      "code": {
+        "total_tasks": 80,
+        "dev_tasks": 40,
+        "held_out_tasks": 40,
+        "stratify_field": "metadata.role",
+        "grading": "deterministic_hidden_tests",
+        "published_harness2_table1_opencode_gemini35flash": {
+          "base_mean": 73.4,
+          "base_sd": 3.6,
+          "meta_harness_mean": 75.5,
+          "meta_harness_sd": 1.7,
+          "harness2_k1_opuseditor_mean": 76.5,
+          "harness2_k1_opuseditor_sd": 1.3
+        }
+      },
+      "office": {
+        "total_tasks": 50,
+        "dev_tasks": 25,
+        "held_out_tasks": 25,
+        "stratify_field": "metadata.category",
+        "grading": "composite_rule_0.70_0.95_plus_gemini35flash_judge",
+        "published_harness2_table1_opencode_gemini35flash": {
+          "base_mean": 74.0,
+          "base_sd": 2.2,
+          "meta_harness_mean": 78.6,
+          "meta_harness_sd": 1.4,
+          "harness2_k1_opuseditor_mean": 79.5,
+          "harness2_k1_opuseditor_sd": 3.1
+        }
+      }
+    }
+  },
+  "docker_preflight": {
+    "sample_code_tasks": 2,
+    "sample_office_tasks": 2,
+    "max_seconds_per_smoke_task": 180.0
+  },
+  "gate1_reproduction": {
+    "max_base_deviation_pts": 7.5,
+    "require_non_negative_harness2_ci_upper": true
+  },
+  "gate2_comparative": {
+    "bootstrap_resamples": 2000,
+    "regression_drop_threshold_pts": 10.0,
+    "mde_pts": 10.0,
+    "max_top_structural_clusters": 3,
+    "min_top3_concentration": 0.50,
+    "min_cohens_kappa": 0.60
+  }
+}

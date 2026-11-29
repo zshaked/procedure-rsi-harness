@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "phase1-harness-eval"
+version = "0.2.0"
+description = "Pre-registered v2 compute-matched harness audit on WorkBuddy-Bench (Code + Office) with Gate 1 reproduction checks, paired bootstrap CIs, blinded double-labeling, and hard USD caps."
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+dependencies = []
+
+[project.optional-dependencies]
+yaml = ["PyYAML>=6.0"]
+
+[project.scripts]
+phase1-eval = "phase1_harness_eval.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
