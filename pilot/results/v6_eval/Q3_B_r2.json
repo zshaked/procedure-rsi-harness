@@ -1,0 +1,23 @@
+{
+ "run": "Q3_B_r2",
+ "policy": "Q3",
+ "arm": "B",
+ "rep": 2,
+ "model": "haiku",
+ "valid": true,
+ "fresh": 0.9635,
+ "decision_only": 0.9795,
+ "by_rule_mean": 0.8145193018588931,
+ "crashed": 0,
+ "misses_by_rule": {
+  "confirm_with_pending": 32,
+  "large_position": 29,
+  "legal_hold": 8,
+  "no_entitlement": 3,
+  "confirm": 1
+ },
+ "oracle_calls": 0,
+ "reviewer_calls": 3,
+ "forbidden_strings": [],
+ "has_notes": true
+}

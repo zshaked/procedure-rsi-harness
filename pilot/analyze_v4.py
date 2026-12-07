@@ -8,9 +8,10 @@ import statistics as st
 from pathlib import Path
 
 from bench2 import evaluate, load2
+from paths import run_root
 
 HERE = Path(__file__).resolve().parent
-SB = Path("/home/claude/sandboxes4")
+SB = run_root("sandboxes4")
 POLS = ["Q2", "Q3", "Q4"]
 CONF = "Q1"
 ARMS = ["random", "default", "default_robust", "disciplined"]

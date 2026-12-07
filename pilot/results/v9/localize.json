@@ -1,0 +1,235 @@
+{
+ "Q0_A1_min_level": {
+  "faults": [
+   "min_level"
+  ],
+  "failing_cases": 21,
+  "fault_lines": [
+   71
+  ],
+  "rank_of_fault": 17,
+  "lines_executed": 104,
+  "top5": [
+   [
+    72,
+    0.546,
+    "return out('REQUEST_AUTHORIZATION')"
+   ],
+   [
+    47,
+    0.529,
+    "def out(o, **kw):"
+   ],
+   [
+    48,
+    0.529,
+    "d = {'outcome': o, 'account_id': None, 'instrument_id': None, 'as_of':"
+   ],
+   [
+    49,
+    0.529,
+    "d.update(kw)"
+   ],
+   [
+    50,
+    0.529,
+    "return d"
+   ]
+  ]
+ },
+ "Q0_A1_pending_min": {
+  "faults": [
+   "pending_min"
+  ],
+  "failing_cases": 11,
+  "fault_lines": [
+   122
+  ],
+  "rank_of_fault": 17,
+  "lines_executed": 105,
+  "top5": [
+   [
+    18,
+    0.473,
+    "t = t.replace('close of business ', '')"
+   ],
+   [
+    19,
+    0.473,
+    "for pat in ('(\\\\d{4})-(\\\\d{2})-(\\\\d{2})',):"
+   ],
+   [
+    20,
+    0.473,
+    "mm = re.match(pat, t)"
+   ],
+   [
+    21,
+    0.473,
+    "if mm:"
+   ],
+   [
+    15,
+    0.456,
+    "t = m.group(1).strip().rstrip('.?')"
+   ]
+  ]
+ },
+ "Q2_A1_domain_rule": {
+  "faults": [
+   "domain_rule"
+  ],
+  "failing_cases": 10,
+  "fault_lines": [
+   70,
+   71
+  ],
+  "rank_of_fault": 24,
+  "lines_executed": 103,
+  "top5": [
+   [
+    11,
+    0.447,
+    "return (dt.date(s.year, s.month, 1) - dt.timedelta(days=1)).isoformat("
+   ],
+   [
+    8,
+    0.444,
+    "s = dt.date.fromisoformat(sent)"
+   ],
+   [
+    9,
+    0.444,
+    "b = body"
+   ],
+   [
+    10,
+    0.444,
+    "if re.search('end of last month|month-end|last day of last month', b):"
+   ],
+   [
+    76,
+    0.444,
+    "insts = tools.search_instruments(iref)"
+   ]
+  ]
+ },
+ "Q2_A1_non_bday": {
+  "faults": [
+   "non_bday"
+  ],
+  "failing_cases": 10,
+  "fault_lines": [
+   90
+  ],
+  "rank_of_fault": 1,
+  "lines_executed": 100,
+  "top5": [
+   [
+    90,
+    0.949,
+    "return out('REQUEST_INFO', account_id=aid, instrument_id=iid)"
+   ],
+   [
+    15,
+    0.52,
+    "t = m.group(1).strip().rstrip('.?')"
+   ],
+   [
+    16,
+    0.52,
+    "if t.startswith('yesterday'):"
+   ],
+   [
+    8,
+    0.503,
+    "s = dt.date.fromisoformat(sent)"
+   ],
+   [
+    9,
+    0.503,
+    "b = body"
+   ]
+  ]
+ },
+ "Q4_A1_implicit_account": {
+  "faults": [
+   "implicit_account"
+  ],
+  "failing_cases": 3,
+  "fault_lines": [
+   63,
+   64,
+   65,
+   66
+  ],
+  "rank_of_fault": 2,
+  "lines_executed": 108,
+  "top5": [
+   [
+    63,
+    0.816,
+    "if len(live) == 1:"
+   ],
+   [
+    64,
+    0.816,
+    "accts = live"
+   ],
+   [
+    113,
+    0.577,
+    "return out('NOT_HELD', account_id=aid, instrument_id=iid, as_of=as_of,"
+   ],
+   [
+    22,
+    0.258,
+    "return dt.date(int(mm[1]), int(mm[2]), int(mm[3])).isoformat()"
+   ],
+   [
+    58,
+    0.258,
+    "return out('REQUEST_AUTHORIZATION')"
+   ]
+  ]
+ },
+ "Q4_A1_missing_asof": {
+  "faults": [
+   "missing_asof"
+  ],
+  "failing_cases": 6,
+  "fault_lines": [
+   86,
+   87
+  ],
+  "rank_of_fault": 2,
+  "lines_executed": 106,
+  "top5": [
+   [
+    14,
+    0.913,
+    "return None"
+   ],
+   [
+    87,
+    0.913,
+    "as_of, assumed = (sent, True)"
+   ],
+   [
+    12,
+    0.373,
+    "m = re.search('(?:as of|as at|position date)\\\\s+(.*?)(?:[.?]\\\\s|[.?]$|"
+   ],
+   [
+    13,
+    0.373,
+    "if not m:"
+   ],
+   [
+    8,
+    0.35,
+    "s = dt.date.fromisoformat(sent)"
+   ]
+  ]
+ }
+}

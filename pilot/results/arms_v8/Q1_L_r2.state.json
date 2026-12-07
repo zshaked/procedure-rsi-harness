@@ -1,0 +1,28 @@
+{
+ "kept": "/home/claude/procedure-rsi-harness/pilot/results/arms_v6/Q1_H25_r2/procedure.py",
+ "kept_round": 0,
+ "log": [
+  {
+   "round": 1,
+   "start_from_round": 0,
+   "feedback_failures": 15
+  },
+  {
+   "round": 1,
+   "gate_old": 38,
+   "gate_new": 36,
+   "kept": false
+  },
+  {
+   "round": 2,
+   "start_from_round": 0,
+   "feedback_failures": 15
+  },
+  {
+   "round": 2,
+   "gate_old": 38,
+   "gate_new": 37,
+   "kept": false
+  }
+ ]
+}

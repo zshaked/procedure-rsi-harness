@@ -1,0 +1,27 @@
+{
+ "run": "Q3_L_r1",
+ "policy": "Q3",
+ "arm": "L",
+ "rep": 1,
+ "model": "haiku",
+ "valid": true,
+ "fresh": 0.93,
+ "decision_only": 0.942,
+ "by_rule_mean": 0.8545040651120602,
+ "crashed": 0,
+ "misses_by_rule": {
+  "confirm": 50,
+  "large_position": 25,
+  "not_held": 23,
+  "confirm_with_pending": 18,
+  "account_unresolved": 14,
+  "asof_non_bday": 7,
+  "asof_future": 2,
+  "opt_out": 1
+ },
+ "oracle_calls": 0,
+ "reviewer_calls": 0,
+ "uncertain_calls": 0,
+ "forbidden_strings": [],
+ "has_notes": true
+}

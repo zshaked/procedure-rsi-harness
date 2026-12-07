@@ -1,0 +1,29 @@
+{
+ "run": "Q1_H125_r1",
+ "policy": "Q1",
+ "arm": "H125",
+ "rep": 1,
+ "model": "haiku",
+ "valid": true,
+ "fresh": 0.9615,
+ "decision_only": 0.962,
+ "by_rule_mean": 0.8983034179010114,
+ "crashed": 0,
+ "misses_by_rule": {
+  "account_unresolved": 30,
+  "account_missing": 12,
+  "large_position": 11,
+  "asof_non_bday": 8,
+  "confirm": 7,
+  "qty_mismatch": 4,
+  "asof_missing": 2,
+  "confirm_with_pending": 1,
+  "not_held": 1,
+  "asof_future": 1
+ },
+ "oracle_calls": 0,
+ "reviewer_calls": 0,
+ "uncertain_calls": 0,
+ "forbidden_strings": [],
+ "has_notes": true
+}

@@ -1,0 +1,345 @@
+{
+ "policy": "Q1",
+ "n_runs": 6,
+ "T1_gate": {
+  "200": {
+   "spearman_with_true_accuracy": 0.9428571428571428,
+   "mean_abs_error_vs_decision_accuracy": 0.07404166666666667,
+   "mean_estimate": 0.8187916666666668,
+   "mean_true_decision_accuracy": 0.8928333333333334,
+   "default_3": {
+    "model": 0.9495,
+    "validation": 0.9495,
+    "agreement": 0.921,
+    "random": 0.9330000000000002,
+    "best": 0.9495
+   },
+   "all_arms_3": {
+    "model": 0.9375000000000002,
+    "validation": 0.9370625,
+    "agreement": 0.9111500000000001,
+    "random": 0.8915833333333334,
+    "best": 0.9378750000000002
+   },
+   "all_arms_6": {
+    "model": 0.9495,
+    "validation": 0.9495,
+    "agreement": 0.9285,
+    "random": 0.8915833333333335,
+    "best": 0.9495
+   },
+   "default_only_3": {
+    "model": 0.9495,
+    "validation": 0.9495,
+    "agreement": 0.921,
+    "random": 0.9330000000000002,
+    "best": 0.9495
+   },
+   "disciplined_only_3": {
+    "model": 0.9235,
+    "validation": 0.9235,
+    "agreement": 0.8165,
+    "random": 0.8501666666666666,
+    "best": 0.9235
+   }
+  },
+  "400": {
+   "spearman_with_true_accuracy": 0.9566222088265399,
+   "mean_abs_error_vs_decision_accuracy": 0.022083333333333337,
+   "mean_estimate": 0.8707500000000001,
+   "mean_true_decision_accuracy": 0.8928333333333334,
+   "default_3": {
+    "model": 0.9495,
+    "validation": 0.9495,
+    "agreement": 0.921,
+    "random": 0.9330000000000002,
+    "best": 0.9495
+   },
+   "all_arms_3": {
+    "model": 0.9375,
+    "validation": 0.9370625,
+    "agreement": 0.9111500000000001,
+    "random": 0.8915833333333334,
+    "best": 0.9378750000000002
+   },
+   "all_arms_6": {
+    "model": 0.9495,
+    "validation": 0.9495,
+    "agreement": 0.9285,
+    "random": 0.8915833333333335,
+    "best": 0.9495
+   },
+   "default_only_3": {
+    "model": 0.9495,
+    "validation": 0.9495,
+    "agreement": 0.921,
+    "random": 0.9330000000000002,
+    "best": 0.9495
+   },
+   "disciplined_only_3": {
+    "model": 0.9235,
+    "validation": 0.9235,
+    "agreement": 0.8165,
+    "random": 0.8501666666666666,
+    "best": 0.9235
+   }
+  },
+  "1600": {
+   "spearman_with_true_accuracy": 1.0,
+   "mean_abs_error_vs_decision_accuracy": 0.0074999999999999884,
+   "mean_estimate": 0.8853333333333334,
+   "mean_true_decision_accuracy": 0.8928333333333334,
+   "default_3": {
+    "model": 0.9495,
+    "validation": 0.9495,
+    "agreement": 0.921,
+    "random": 0.9330000000000002,
+    "best": 0.9495
+   },
+   "all_arms_3": {
+    "model": 0.9378750000000002,
+    "validation": 0.9370625,
+    "agreement": 0.9111500000000001,
+    "random": 0.8915833333333334,
+    "best": 0.9378750000000002
+   },
+   "all_arms_6": {
+    "model": 0.9495,
+    "validation": 0.9495,
+    "agreement": 0.9285,
+    "random": 0.8915833333333335,
+    "best": 0.9495
+   },
+   "default_only_3": {
+    "model": 0.9495,
+    "validation": 0.9495,
+    "agreement": 0.921,
+    "random": 0.9330000000000002,
+    "best": 0.9495
+   },
+   "disciplined_only_3": {
+    "model": 0.9235,
+    "validation": 0.9235,
+    "agreement": 0.8165,
+    "random": 0.8501666666666666,
+    "best": 0.9235
+   }
+  }
+ },
+ "T2_flag_precision": {
+  "400": {
+   "conf>=0.9": {
+    "share_of_flags": 0.025996533795493933,
+    "procedure_wrong": 1.0,
+    "model_wrong_procedure_right": 0.0
+   },
+   "0.7-0.9": {
+    "share_of_flags": 0.23050259965337955,
+    "procedure_wrong": 0.9548872180451128,
+    "model_wrong_procedure_right": 0.045112781954887216
+   },
+   "<0.7": {
+    "share_of_flags": 0.7435008665511266,
+    "procedure_wrong": 0.38694638694638694,
+    "model_wrong_procedure_right": 0.6130536130536131
+   },
+   "all": {
+    "procedure_wrong": 0.5337954939341422,
+    "model_wrong_procedure_right": 0.4662045060658579,
+    "flags_per_100_emails": 9.616666666666667
+   }
+  },
+  "1600": {
+   "conf>=0.9": {
+    "share_of_flags": 0.07341772151898734,
+    "procedure_wrong": 1.0,
+    "model_wrong_procedure_right": 0.0
+   },
+   "0.7-0.9": {
+    "share_of_flags": 0.4379746835443038,
+    "procedure_wrong": 0.9479768786127167,
+    "model_wrong_procedure_right": 0.05202312138728324
+   },
+   "<0.7": {
+    "share_of_flags": 0.48860759493670886,
+    "procedure_wrong": 0.7461139896373057,
+    "model_wrong_procedure_right": 0.2538860103626943
+   },
+   "all": {
+    "procedure_wrong": 0.8531645569620253,
+    "model_wrong_procedure_right": 0.1468354430379747,
+    "flags_per_100_emails": 6.583333333333333
+   }
+  }
+ },
+ "T3_stress": {
+  "share_of_mail_where_old_rules_decide_differently": 0.321,
+  "400|baseline": {
+   "auc": 0.9674158793002863,
+   "r05": 0.5333699651784625,
+   "decision_accuracy": 0.94275
+  },
+  "400|operator_error_15": {
+   "auc": 0.9282099600687207,
+   "r05": 0.33810862707497624,
+   "decision_accuracy": 0.90925
+  },
+  "400|operator_error_30": {
+   "auc": 0.8083587662578516,
+   "r05": 0.3103292997264673,
+   "decision_accuracy": 0.8055000000000001
+  },
+  "400|drift_50": {
+   "auc": 0.8321964708171514,
+   "r05": 0.25367055971141694,
+   "decision_accuracy": 0.8095
+  },
+  "400|drift_80": {
+   "auc": 0.714585421270045,
+   "r05": 0.14181210773045588,
+   "decision_accuracy": 0.6775
+  },
+  "400|hidden_fact": {
+   "auc": 0.7079697525234447,
+   "r05": 0.25881714266850253,
+   "decision_accuracy": 0.8460000000000001
+  },
+  "400|extraction_fail_20": {
+   "auc": 0.9188941112090211,
+   "r05": 0.2587936373968458,
+   "decision_accuracy": 0.847
+  },
+  "1600|baseline": {
+   "auc": 0.9892975036067884,
+   "r05": 0.6882415115903022,
+   "decision_accuracy": 0.98
+  },
+  "1600|operator_error_15": {
+   "auc": 0.9880771037302537,
+   "r05": 0.6390965776227087,
+   "decision_accuracy": 0.954
+  },
+  "1600|operator_error_30": {
+   "auc": 0.9192337499199094,
+   "r05": 0.46729534686672175,
+   "decision_accuracy": 0.8705
+  },
+  "1600|drift_50": {
+   "auc": 0.8060441650231085,
+   "r05": 0.2516617150656504,
+   "decision_accuracy": 0.808
+  },
+  "1600|drift_80": {
+   "auc": 0.6471784992522087,
+   "r05": 0.09107897157778096,
+   "decision_accuracy": 0.675
+  },
+  "1600|hidden_fact": {
+   "auc": 0.7214332540559255,
+   "r05": 0.33718422962062516,
+   "decision_accuracy": 0.894
+  },
+  "1600|extraction_fail_20": {
+   "auc": 0.937102059877912,
+   "r05": 0.29581232222540654,
+   "decision_accuracy": 0.885
+  }
+ },
+ "T4_questions": {
+  "100": {
+   "random": {
+    "0": 0.859,
+    "20": 0.8803333333333333,
+    "50": 0.8951666666666666,
+    "100": 0.9296666666666668
+   },
+   "least_sure": {
+    "0": 0.859,
+    "20": 0.8926666666666666,
+    "50": 0.9306666666666666,
+    "100": 0.9591666666666666
+   }
+  },
+  "200": {
+   "random": {
+    "0": 0.9329999999999999,
+    "20": 0.9446666666666667,
+    "50": 0.9498333333333333,
+    "100": 0.9576666666666668
+   },
+   "least_sure": {
+    "0": 0.9329999999999999,
+    "20": 0.9516666666666667,
+    "50": 0.967,
+    "100": 0.983
+   }
+  }
+ },
+ "T5_by_rule": {
+  "level": {
+   "share_of_mail": 0.2645,
+   "accuracy": 1.0
+  },
+  "domain": {
+   "share_of_mail": 0.131,
+   "accuracy": 0.816793893129771
+  },
+  "account_unresolved": {
+   "share_of_mail": 0.1285,
+   "accuracy": 1.0
+  },
+  "not_entitled": {
+   "share_of_mail": 0.119,
+   "accuracy": 1.0
+  },
+  "confirm": {
+   "share_of_mail": 0.0855,
+   "accuracy": 0.9532163742690059
+  },
+  "asof_non_bday": {
+   "share_of_mail": 0.0825,
+   "accuracy": 0.9636363636363633
+  },
+  "asof_missing": {
+   "share_of_mail": 0.039,
+   "accuracy": 0.9658119658119657
+  },
+  "account_missing": {
+   "share_of_mail": 0.0345,
+   "accuracy": 1.0
+  },
+  "qty_mismatch": {
+   "share_of_mail": 0.031,
+   "accuracy": 0.32258064516129026
+  },
+  "no_entitlement": {
+   "share_of_mail": 0.026,
+   "accuracy": 0.7307692307692307
+  },
+  "instrument_missing": {
+   "share_of_mail": 0.0175,
+   "accuracy": 0.9904761904761904
+  },
+  "confirm_with_pending": {
+   "share_of_mail": 0.0125,
+   "accuracy": 0.96
+  },
+  "not_held": {
+   "share_of_mail": 0.0125,
+   "accuracy": 0.9866666666666666
+  },
+  "asof_future": {
+   "share_of_mail": 0.0065,
+   "accuracy": 0.9487179487179487
+  },
+  "large_position": {
+   "share_of_mail": 0.0055,
+   "accuracy": 0.0
+  },
+  "legal_hold": {
+   "share_of_mail": 0.004,
+   "accuracy": 1.0
+  }
+ },
+ "T5_overall": 0.9330000000000002
+}

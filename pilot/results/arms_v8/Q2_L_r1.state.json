@@ -1,0 +1,28 @@
+{
+ "kept": "/home/claude/v8/Q2_L_r1.kept_round2.py",
+ "kept_round": 2,
+ "log": [
+  {
+   "round": 1,
+   "start_from_round": 0,
+   "feedback_failures": 2
+  },
+  {
+   "round": 1,
+   "gate_old": 45,
+   "gate_new": 45,
+   "kept": true
+  },
+  {
+   "round": 2,
+   "start_from_round": 1,
+   "feedback_failures": 2
+  },
+  {
+   "round": 2,
+   "gate_old": 45,
+   "gate_new": 45,
+   "kept": true
+  }
+ ]
+}

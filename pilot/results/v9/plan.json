@@ -1,0 +1,35 @@
+{
+ "Q0": {
+  "single": [
+   "min_level",
+   "pending_min"
+  ],
+  "triple": [
+   "min_level",
+   "pending_min",
+   "non_bday"
+  ]
+ },
+ "Q2": {
+  "single": [
+   "domain_rule",
+   "non_bday"
+  ],
+  "triple": [
+   "domain_rule",
+   "min_level",
+   "non_bday"
+  ]
+ },
+ "Q4": {
+  "single": [
+   "missing_asof",
+   "implicit_account"
+  ],
+  "triple": [
+   "min_level",
+   "domain_rule",
+   "non_bday"
+  ]
+ }
+}

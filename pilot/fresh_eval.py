@@ -5,9 +5,10 @@ from pathlib import Path
 from env import make_state, make_requests, sample_policies, execute_policy
 from bench import grade
 from eval_procedure import evaluate
+from paths import run_root
 S = make_state(0); POL = {p.name: p for p in sample_policies()}
 out = []
-for sb in sorted(Path("/home/claude/sandboxes").iterdir()):
+for sb in sorted(run_root("sandboxes").iterdir()):
     pol = sb.name[:2]
     base = evaluate(pol, sb)
     sys.path.insert(0, str(sb))

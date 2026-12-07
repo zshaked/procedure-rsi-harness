@@ -1,0 +1,27 @@
+{
+ "run": "Q1_C_r2",
+ "policy": "Q1",
+ "arm": "C",
+ "rep": 2,
+ "model": "haiku",
+ "valid": true,
+ "fresh": 0.948,
+ "decision_only": 0.9485,
+ "by_rule_mean": 0.8414917473456133,
+ "crashed": 0,
+ "misses_by_rule": {
+  "domain": 48,
+  "confirm": 14,
+  "no_entitlement": 14,
+  "large_position": 11,
+  "asof_future": 9,
+  "qty_mismatch": 4,
+  "confirm_with_pending": 2,
+  "legal_hold": 1,
+  "not_held": 1
+ },
+ "oracle_calls": 12,
+ "reviewer_calls": 0,
+ "forbidden_strings": [],
+ "has_notes": true
+}
