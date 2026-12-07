@@ -2,6 +2,10 @@
 
 Design, pre-registered pilot, and measurement scaffold for learning an unwritten operations procedure from historical cases plus a small budget of operator answers. The starting hypothesis was a self-improving harness for Agentic Operating Procedures (AOPs) — procedures expressed as DAGs, executed by a fixed LangGraph engine, evolved under a learned verifier. The pilot did not support it and the loop is parked. **Read `STATUS.md` first.**
 
+## Start here (2026-12-07)
+
+`HANDOFF.md` is the current entry point: where the project stands, how to check your environment, and the work in order. `RESEARCH_STREAMS.md` is the map of what to explore next, and `RETRO.md` is the retro of every trial. The status below is from 2026-11-20. It is still right about what was withdrawn and parked, and it predates trials v5 to v9, the benchmark kit and the streams.
+
 ## Status (2026-11-20)
 
 - **Found** (pre-registered pilot, synthetic environment, simulated operator): operator answers are worth +9.5 points over history alone. Building a verifier first and searching against it adds nothing measurable (+0.6 points, CI −1.4 to +2.7). Which questions get asked matters a little (model-chosen beats random by +3.3), but a hand-designed rule for choosing them is slightly worse than the model's default (−1.0, CI −1.9 to −0.1) and 8 points worse on the held-out policy. Details: `pilot/RESULTS_v3.md`, `pilot/RESULTS_v4.md`. Per the pre-registered stop rule, that research thread ended there.
@@ -14,6 +18,11 @@ Design, pre-registered pilot, and measurement scaffold for learning an unwritten
 
 | File | What it is |
 |---|---|
+| `HANDOFF.md` | Current entry point: state of the project, environment check, the work in order, rules, open decisions. |
+| `RESEARCH_STREAMS.md` | Forty streams borrowed from diffusion, world models and other fields, with the literature, our evidence, the cheapest first test and an order. |
+| `RETRO.md` | One entry per trial: bet, bar, result, why, decision, what changed next. |
+| `automationbench_kit/` | Run kit for a real agent benchmark: compile-once vs best-of-k vs loop at matched compute, and the skill-ablation experiment. Built, not yet run. |
+| `sopbench/` | A check of SOP-Bench as a harder testbed (it was too easy). |
 | `STATUS.md` | One page, plain language: what was found, what is withdrawn or parked, what the wider evidence says, the arithmetic, what to do instead, stop/go rules. |
 | `DESIGN.md` | The design of the hypothesis that was tested: setting, reward, stratification, optimizer, gate, human loops, memory, metrics, experiments, scaffold layout, risks, phasing. The loop (§6–§9) is parked. |
 | `PROMPT.md` | Entry-point prompt for a coding agent working inside the target environment. Steps (a) and (c) still apply; the loop scaffolding in (b) does not. |
@@ -30,7 +39,9 @@ Design, pre-registered pilot, and measurement scaffold for learning an unwritten
 
 ## For a coding agent
 
-Read `STATUS.md` first, then `aop_rsi/README.md`. E0′–E2 are implemented in `aop_rsi/` and run on the synthetic environment; point them at a firm export via `aop_rsi/cases/adapters/firm.py`. Do not build an optimizer, judge or gate: `DESIGN.md` and step (b) of `PROMPT.md` describe the parked hypothesis.
+Read `HANDOFF.md`.
+
+For the real-data scaffold only: read `STATUS.md`, then `aop_rsi/README.md`. E0′–E2 are implemented in `aop_rsi/` and run on the synthetic environment; point them at a firm export via `aop_rsi/cases/adapters/firm.py`. Do not build an optimizer, judge or gate there: `DESIGN.md` and step (b) of `PROMPT.md` describe the parked hypothesis.
 
 ## References
 
