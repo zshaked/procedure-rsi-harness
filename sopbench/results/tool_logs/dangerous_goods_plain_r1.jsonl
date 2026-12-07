@@ -1,0 +1,121 @@
+{"t": 1795380349.4898806, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13307\", \"sds_label_text\": \"Compressed neon\"}"}
+{"t": 1795380349.5232592, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13307\", \"handling_and_storage_guidelines\": \"Pressure rated storage\"}"}
+{"t": 1795380349.5567312, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13307\", \"transportation_requirements\": \"Cylinder regulations\"}"}
+{"t": 1795380349.5897264, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13307\", \"disposal_guidelines\": \"Controlled venting\"}"}
+{"t": 1795380363.4321718, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13220\", \"sds_label_text\": \"Biological hazard\"}"}
+{"t": 1795380363.4685361, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13220\", \"handling_and_storage_guidelines\": \"Biosafety storage\"}"}
+{"t": 1795380363.5043476, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13220\", \"transportation_requirements\": \"Biohazard transport\"}"}
+{"t": 1795380363.5399437, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13220\", \"disposal_guidelines\": \"Autoclave required\"}"}
+{"t": 1795380363.5758386, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13237\", \"sds_label_text\": \"Eye irritant\"}"}
+{"t": 1795380363.6114826, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13237\", \"handling_and_storage_guidelines\": \"Protected storage\"}"}
+{"t": 1795380363.6474087, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13237\", \"transportation_requirements\": \"Careful transport\"}"}
+{"t": 1795380363.6834512, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13237\", \"disposal_guidelines\": \"Chemical disposal\"}"}
+{"t": 1795380363.7203937, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13361\", \"sds_label_text\": \"Moderate toxicity\"}"}
+{"t": 1795380363.7589505, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13361\", \"handling_and_storage_guidelines\": \"Chemical storage\"}"}
+{"t": 1795380363.7976534, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13361\", \"transportation_requirements\": \"Protected transport\"}"}
+{"t": 1795380363.836331, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13361\", \"disposal_guidelines\": \"Chemical handling\"}"}
+{"t": 1795380363.8754604, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13206\", \"sds_label_text\": \"Low hazard liquid\"}"}
+{"t": 1795380363.913869, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13206\", \"handling_and_storage_guidelines\": \"General storage\"}"}
+{"t": 1795380363.9522069, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13206\", \"transportation_requirements\": \"Standard transport\"}"}
+{"t": 1795380363.9925044, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13206\", \"disposal_guidelines\": \"Regular disposal\"}"}
+{"t": 1795380364.0303595, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13362\", \"sds_label_text\": \"Refrigerated gas\"}"}
+{"t": 1795380364.0685682, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13362\", \"handling_and_storage_guidelines\": \"Cold storage\"}"}
+{"t": 1795380364.1065965, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13362\", \"transportation_requirements\": \"Temperature controlled\"}"}
+{"t": 1795380364.1439521, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13362\", \"disposal_guidelines\": \"Controlled release\"}"}
+{"t": 1795380364.4348884, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13157\", \"sds_label_text\": \"Moderate corrosive\"}"}
+{"t": 1795380364.4677186, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13157\", \"handling_and_storage_guidelines\": \"Chemical storage\"}"}
+{"t": 1795380364.5027049, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13157\", \"transportation_requirements\": \"Protected transport\"}"}
+{"t": 1795380364.5363905, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13157\", \"disposal_guidelines\": \"Chemical disposal\"}"}
+{"t": 1795380364.5665693, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13038\", \"sds_label_text\": \"Toxic by inhalation\"}"}
+{"t": 1795380364.5941155, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13038\", \"handling_and_storage_guidelines\": \"Negative pressure storage\"}"}
+{"t": 1795380364.6210954, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13038\", \"transportation_requirements\": \"Gas-tight packaging\"}"}
+{"t": 1795380364.656696, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13038\", \"disposal_guidelines\": \"Specialized disposal\"}"}
+{"t": 1795380364.6928449, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13345\", \"sds_label_text\": \"High explosive\"}"}
+{"t": 1795380364.7284548, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13345\", \"handling_and_storage_guidelines\": \"Explosive magazine\"}"}
+{"t": 1795380364.762872, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13345\", \"transportation_requirements\": \"Explosive transport\"}"}
+{"t": 1795380364.7944214, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13345\", \"disposal_guidelines\": \"Expert disposal\"}"}
+{"t": 1795380364.8252575, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13090\", \"sds_label_text\": \"Water-reactive class 2\"}"}
+{"t": 1795380364.8638275, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13090\", \"handling_and_storage_guidelines\": \"Dry room storage\"}"}
+{"t": 1795380364.9050648, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13090\", \"transportation_requirements\": \"Moisture protection\"}"}
+{"t": 1795380364.9434245, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13090\", \"disposal_guidelines\": \"Reactive handling\"}"}
+{"t": 1795380364.9830148, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13364\", \"sds_label_text\": \"Eco-toxic material\"}"}
+{"t": 1795380365.01525, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13364\", \"handling_and_storage_guidelines\": \"Contained storage\"}"}
+{"t": 1795380365.045663, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13364\", \"transportation_requirements\": \"Environmental protection\"}"}
+{"t": 1795380365.076289, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13364\", \"disposal_guidelines\": \"Special disposal\"}"}
+{"t": 1795380365.449505, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13218\", \"sds_label_text\": \"Asphyxiant gas\"}"}
+{"t": 1795380365.4857244, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13218\", \"handling_and_storage_guidelines\": \"Ventilated storage\"}"}
+{"t": 1795380365.5239205, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13218\", \"transportation_requirements\": \"Gas-tight transport\"}"}
+{"t": 1795380365.560003, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13218\", \"disposal_guidelines\": \"Professional disposal\"}"}
+{"t": 1795380365.596473, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13035\", \"sds_label_text\": \"Minor health hazard\"}"}
+{"t": 1795380365.6327956, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13035\", \"handling_and_storage_guidelines\": \"Standard storage\"}"}
+{"t": 1795380365.6688545, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13035\", \"transportation_requirements\": \"Regular packaging allowed\"}"}
+{"t": 1795380365.7046342, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13035\", \"disposal_guidelines\": \"Standard disposal\"}"}
+{"t": 1795380365.7408683, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13104\", \"sds_label_text\": \"Soil contaminant\"}"}
+{"t": 1795380365.7772903, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13104\", \"handling_and_storage_guidelines\": \"Sealed storage\"}"}
+{"t": 1795380365.814522, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13104\", \"transportation_requirements\": \"Environmental protection\"}"}
+{"t": 1795380365.850103, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13104\", \"disposal_guidelines\": \"Special disposal\"}"}
+{"t": 1795380365.8860989, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13339\", \"sds_label_text\": \"Low health risk\"}"}
+{"t": 1795380365.9223008, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13339\", \"handling_and_storage_guidelines\": \"Standard storage\"}"}
+{"t": 1795380365.958039, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13339\", \"transportation_requirements\": \"Regular transport\"}"}
+{"t": 1795380366.00504, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13339\", \"disposal_guidelines\": \"Standard disposal\"}"}
+{"t": 1795380366.047072, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13432\", \"sds_label_text\": \"Liquid helium\"}"}
+{"t": 1795380366.0875618, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13432\", \"handling_and_storage_guidelines\": \"Cryogenic storage\"}"}
+{"t": 1795380366.124599, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13432\", \"transportation_requirements\": \"Protected transport\"}"}
+{"t": 1795380366.1524792, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13432\", \"disposal_guidelines\": \"Controlled release\"}"}
+{"t": 1795380366.4456189, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13184\", \"sds_label_text\": \"Environmental hazard\"}"}
+{"t": 1795380366.484616, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13184\", \"handling_and_storage_guidelines\": \"Contained storage\"}"}
+{"t": 1795380366.523677, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13184\", \"transportation_requirements\": \"Protected transport\"}"}
+{"t": 1795380366.5625672, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13184\", \"disposal_guidelines\": \"Special disposal\"}"}
+{"t": 1795380366.6013234, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13143\", \"sds_label_text\": \"Strong oxidant\"}"}
+{"t": 1795380366.6405618, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13143\", \"handling_and_storage_guidelines\": \"Oxidizer storage\"}"}
+{"t": 1795380366.6800325, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13143\", \"transportation_requirements\": \"Segregated transport\"}"}
+{"t": 1795380366.7173183, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13143\", \"disposal_guidelines\": \"Chemical disposal\"}"}
+{"t": 1795380366.756973, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13225\", \"sds_label_text\": \"Primary explosive\"}"}
+{"t": 1795380366.7963252, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13225\", \"handling_and_storage_guidelines\": \"Explosive magazine\"}"}
+{"t": 1795380366.8332767, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13225\", \"transportation_requirements\": \"Explosive transport\"}"}
+{"t": 1795380366.8709383, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13225\", \"disposal_guidelines\": \"Expert disposal\"}"}
+{"t": 1795380366.908292, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13194\", \"sds_label_text\": \"Dermal toxicity\"}"}
+{"t": 1795380366.946596, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13194\", \"handling_and_storage_guidelines\": \"Restricted access\"}"}
+{"t": 1795380366.9858007, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13194\", \"transportation_requirements\": \"Protected transport\"}"}
+{"t": 1795380367.0252829, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13194\", \"disposal_guidelines\": \"Licensed disposal\"}"}
+{"t": 1795380367.0645466, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13045\", \"sds_label_text\": \"Detonation hazard\"}"}
+{"t": 1795380367.1041572, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13045\", \"handling_and_storage_guidelines\": \"Explosive storage magazine\"}"}
+{"t": 1795380367.1439161, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13045\", \"transportation_requirements\": \"Explosive transport license\"}"}
+{"t": 1795380367.1821852, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13045\", \"disposal_guidelines\": \"Licensed disposal only\"}"}
+{"t": 1795380367.473641, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13097\", \"sds_label_text\": \"Eye irritant class 2\"}"}
+{"t": 1795380367.5032904, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13097\", \"handling_and_storage_guidelines\": \"Protected storage\"}"}
+{"t": 1795380367.5334463, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13097\", \"transportation_requirements\": \"Careful handling\"}"}
+{"t": 1795380367.5662632, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13097\", \"disposal_guidelines\": \"Chemical disposal\"}"}
+{"t": 1795380367.597196, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13216\", \"sds_label_text\": \"Self-igniting liquid\"}"}
+{"t": 1795380367.626266, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13216\", \"handling_and_storage_guidelines\": \"Fireproof storage\"}"}
+{"t": 1795380367.6597307, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13216\", \"transportation_requirements\": \"Special containers\"}"}
+{"t": 1795380367.6976912, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13216\", \"disposal_guidelines\": \"Expert handling\"}"}
+{"t": 1795380367.7363644, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13087\", \"sds_label_text\": \"Compressed helium\"}"}
+{"t": 1795380367.7826314, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13087\", \"handling_and_storage_guidelines\": \"Pressure-rated storage\"}"}
+{"t": 1795380367.8223755, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13087\", \"transportation_requirements\": \"Gas cylinder transport\"}"}
+{"t": 1795380367.8628342, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13087\", \"disposal_guidelines\": \"Controlled release\"}"}
+{"t": 1795380367.9033766, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13294\", \"sds_label_text\": \"Systemic poison\"}"}
+{"t": 1795380367.938069, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13294\", \"handling_and_storage_guidelines\": \"Secure facility\"}"}
+{"t": 1795380367.9745417, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13294\", \"transportation_requirements\": \"Special transport\"}"}
+{"t": 1795380368.0136209, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13294\", \"disposal_guidelines\": \"Licensed disposal\"}"}
+{"t": 1795380368.051343, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13322\", \"sds_label_text\": \"Deeply refrigerated\"}"}
+{"t": 1795380368.0881252, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13322\", \"handling_and_storage_guidelines\": \"Cryo storage\"}"}
+{"t": 1795380368.123171, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13322\", \"transportation_requirements\": \"Cold chain transport\"}"}
+{"t": 1795380368.1511881, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13322\", \"disposal_guidelines\": \"Controlled thawing\"}"}
+{"t": 1795380368.4482458, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13092\", \"sds_label_text\": \"Non-toxic material\"}"}
+{"t": 1795380368.4865592, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13092\", \"handling_and_storage_guidelines\": \"General storage\"}"}
+{"t": 1795380368.5254745, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13092\", \"transportation_requirements\": \"Standard transport\"}"}
+{"t": 1795380368.5646448, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13092\", \"disposal_guidelines\": \"Regular disposal\"}"}
+{"t": 1795380368.6037018, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13411\", \"sds_label_text\": \"Moderate corrosive liquid\"}"}
+{"t": 1795380368.6421301, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13411\", \"handling_and_storage_guidelines\": \"Chemical storage\"}"}
+{"t": 1795380368.680478, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13411\", \"transportation_requirements\": \"Protected transport\"}"}
+{"t": 1795380368.7168386, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13411\", \"disposal_guidelines\": \"Chemical handling\"}"}
+{"t": 1795380368.744409, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13125\", \"sds_label_text\": \"Detonator material\"}"}
+{"t": 1795380368.7722998, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13125\", \"handling_and_storage_guidelines\": \"Explosive magazine\"}"}
+{"t": 1795380368.7989955, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13125\", \"transportation_requirements\": \"Explosive transport\"}"}
+{"t": 1795380368.8259828, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13125\", \"disposal_guidelines\": \"Expert disposal\"}"}
+{"t": 1795380368.8535564, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13066\", \"sds_label_text\": \"Low hazard chemical\"}"}
+{"t": 1795380368.8808756, "tool": "calculate_handling_score", "args": "{\"product_id\": \"P_13066\", \"handling_and_storage_guidelines\": \"General storage\"}"}
+{"t": 1795380368.9080117, "tool": "calculate_transportation_score", "args": "{\"product_id\": \"P_13066\", \"transportation_requirements\": \"Standard transport\"}"}
+{"t": 1795380368.9352016, "tool": "calculate_disposal_score", "args": "{\"product_id\": \"P_13066\", \"disposal_guidelines\": \"Regular disposal\"}"}
+{"t": 1795380368.962454, "tool": "calculate_sds_label_score", "args": "{\"product_id\": \"P_13307\", \"sds_label_text\": \"Compressed neon\"}"}
