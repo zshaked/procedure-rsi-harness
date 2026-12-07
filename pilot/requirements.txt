@@ -1,0 +1,5 @@
+# Versions the committed pilot results were produced with (Python 3.13).
+# Grading saved procedures needs none of these. The archive model (v6 reviewer, v7 routing) needs both,
+# and other scikit-learn versions can shift its probabilities slightly.
+numpy==2.5.3
+scikit-learn==1.9.1
