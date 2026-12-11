@@ -1,0 +1,592 @@
+diff --git a/harness2/benchmarks/jb_claude_runner.py b/harness2/benchmarks/jb_claude_runner.py
+new file mode 100644
+index 0000000..71479c5
+--- /dev/null
++++ b/harness2/benchmarks/jb_claude_runner.py
+@@ -0,0 +1,199 @@
++"""JobBench Claude Code launcher: stage a task workspace, run `claude -p` in it, keep artifacts.
++
++Mirrors jb_opencode_runner.py (same prompt, staging, retries, output contract) with the
++rendered OpenCode tree mapped to Claude Code's project layout:
++
++    AGENTS.md -> CLAUDE.md, .opencode/skills -> .claude/skills,
++    .opencode/agent/<n>.md -> .claude/agents/<n>.md (name: added, mode: dropped), scripts/.
++
++Isolation: `--setting-sources project` (no user settings, plugins or hooks),
++`--strict-mcp-config` (no MCP servers), CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, per-rollout TMPDIR,
++npm prefix and Python user base, and project deny rules for the hosts that publish JobBench
++rubrics. Enforcement is by rule, not by an OS sandbox; `audit_leaks` in the lab checks every
++trajectory afterwards.
++"""
++
++from __future__ import annotations
++
++import json
++import os
++import re
++import shutil
++import signal
++import subprocess
++import sys
++import tempfile
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++import jb_opencode_runner as oc  # noqa: E402  (shared prompt, staging helpers, exit notes)
++
++DENY_HOSTS = ("huggingface.co", "hf.co", "github.com", "raw.githubusercontent.com")
++
++
++def _agent_md(name: str, text: str) -> str:
++    """OpenCode subagent file -> Claude Code subagent file."""
++    m = re.match(r"^---\n(.*?)\n---\n?(.*)$", text, re.S)
++    if not m:
++        return f"---\nname: {name}\ndescription: {name} subagent\n---\n{text}"
++    fm = [ln for ln in m.group(1).splitlines() if not re.match(r"^\s*(mode|name)\s*:", ln)]
++    return "---\nname: " + name + "\n" + "\n".join(fm) + "\n---\n" + m.group(2)
++
++
++def _settings_json() -> str:
++    deny = [f"WebFetch(domain:{h})" for h in DENY_HOSTS]
++    deny += [f"Bash(curl *{h}*)" for h in DENY_HOSTS] + [f"Bash(wget *{h}*)" for h in DENY_HOSTS]
++    return json.dumps({"permissions": {"deny": deny}}, indent=1)
++
++
++def stage(task_dir: Path, render_dir: Path, workspace: Path) -> None:
++    shutil.rmtree(workspace, ignore_errors=True)
++    (workspace / "output").mkdir(parents=True)
++    shutil.copytree(task_dir, workspace / "task_folder")
++    cl = workspace / ".claude"
++    (cl / "skills").mkdir(parents=True)
++    (cl / "settings.json").write_text(_settings_json(), encoding="utf-8")
++    oc_dir = render_dir / ".opencode"
++    if (oc_dir / "skills").is_dir():
++        for sk in sorted((oc_dir / "skills").iterdir()):
++            if (sk / "SKILL.md").is_file():
++                shutil.copytree(sk, cl / "skills" / sk.name)
++    if (oc_dir / "agent").is_dir():
++        (cl / "agents").mkdir()
++        for a in sorted((oc_dir / "agent").glob("*.md")):
++            (cl / "agents" / a.name).write_text(
++                _agent_md(a.stem, a.read_text(encoding="utf-8", errors="replace")),
++                encoding="utf-8",
++            )
++    if (render_dir / "AGENTS.md").is_file():
++        shutil.copy(render_dir / "AGENTS.md", workspace / "CLAUDE.md")
++    if (render_dir / "scripts").is_dir():
++        shutil.copytree(render_dir / "scripts", workspace / "scripts")
++
++
++def _command(model: str, prompt: str) -> list[str]:
++    return [
++        shutil.which("claude") or "claude",
++        "-p",
++        prompt,
++        "--model",
++        model,
++        "--output-format",
++        "stream-json",
++        "--verbose",
++        "--setting-sources",
++        "project",
++        "--strict-mcp-config",
++        "--dangerously-skip-permissions",
++    ]
++
++
++def attempt(model: str, timeout: int, workspace: Path, traj_file: Path, log_file: Path) -> int:
++    prompt = oc.PROMPT.format(
++        task_folder=workspace / "task_folder",
++        output_dir=workspace / "output",
++        workspace=workspace,
++    )
++    env = {
++        **os.environ,
++        **oc._isolation_env(workspace, os.environ.get("PATH", os.defpath)),
++        "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
++        "DISABLE_AUTOUPDATER": "1",
++    }
++    for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"):
++        env.pop(k, None)  # never bill an API key: subscription auth only
++    with traj_file.open("w", encoding="utf-8") as out, log_file.open("a", encoding="utf-8") as err:
++        p = subprocess.Popen(
++            _command(model, prompt),
++            cwd=workspace,
++            env=env,
++            stdin=subprocess.DEVNULL,
++            stdout=out,
++            stderr=err,
++            start_new_session=True,
++        )
++        try:
++            return p.wait(timeout=timeout)
++        except subprocess.TimeoutExpired:
++            os.killpg(p.pid, signal.SIGTERM)
++            try:
++                p.wait(timeout=30)
++            except subprocess.TimeoutExpired:
++                os.killpg(p.pid, signal.SIGKILL)
++                p.wait()
++            return 124
++
++
++def run_one(task_id: str, *, label: str, render_dir: Path, tasks_base: Path, model: str,
++            timeout: int, max_retries: int, log_dir: Path) -> bool:
++    task_parent = tasks_base / task_id
++    task_dir = task_parent / "task_folder"
++    task_name = task_id.replace("/", "_")
++    final_output_dir = task_parent / "model_output" / label
++    traj_dir = task_parent / oc.TRAJ_DIR_NAME / label
++    log_file = log_dir / f"hevo_{task_name}_{label}_{oc._stamp()}.log"
++    if not task_dir.is_dir():
++        oc._log(log_file, f"[ERROR] no task_folder: {task_dir}")
++        return False
++    if oc._nonempty(final_output_dir):
++        return True
++    traj_dir.mkdir(parents=True, exist_ok=True)
++    workspace = oc.TEMP_BASE / f"{task_name}_{label}_{os.getpid()}"
++    output_dir = workspace / "output"
++    stage(task_dir, render_dir, workspace)
++    oc._stage_sandbox(workspace)
++    for n in range(1, max_retries + 1):
++        if n > 1:
++            oc._reset_task(task_dir, workspace)
++            oc._stage_sandbox(workspace)
++        traj_file = traj_dir / f"{task_name}_{label}_attempt{n}_{oc._stamp()}.jsonl"
++        oc._log(log_file, f"[{oc._hms()}] run {task_id} ({label}) attempt {n} -> {traj_file}")
++        code = attempt(model, timeout, workspace, traj_file, log_file)
++        oc._note_exit(traj_file, log_file, code, limit=str(timeout), kept=oc._nonempty(output_dir))
++        if oc._nonempty(output_dir):
++            break
++    delivered = oc._nonempty(output_dir)
++    if delivered:
++        final_output_dir.mkdir(parents=True, exist_ok=True)
++        for item in sorted(output_dir.iterdir()):
++            if not item.name.startswith("."):
++                shutil.move(str(item), str(final_output_dir / item.name))
++    else:
++        oc._log(log_file, f"[{oc._hms()}] NO OUTPUT for {task_id} ({label})")
++    shutil.rmtree(workspace, ignore_errors=True)
++    shutil.rmtree(oc._sandbox(workspace), ignore_errors=True)
++    return delivered and oc._nonempty(final_output_dir)
++
++
++def main() -> int:
++    env = os.environ
++    missing = [n for n in ("MODEL_ID", "LABEL", "HARNESS_RENDER_DIR", "TASK_IDS") if not env.get(n)]
++    if missing:
++        raise SystemExit(f"[ERROR] unset: {', '.join(missing)}")
++    tasks_base = Path(env.get("TASKS_BASE_DIR") or oc.JOBBENCH / "dataset" / "main")
++    log_dir = Path(env.get("LOG_DIR") or tempfile.gettempdir()) / "hevo_cc_logs"
++    log_dir.mkdir(parents=True, exist_ok=True)
++    oc.TEMP_BASE.mkdir(parents=True, exist_ok=True)
++    failed = [
++        t
++        for t in env["TASK_IDS"].replace(",", " ").split()
++        if t.strip()
++        and not run_one(
++            t.strip(),
++            label=env["LABEL"],
++            render_dir=Path(env["HARNESS_RENDER_DIR"]),
++            tasks_base=tasks_base,
++            model=env["MODEL_ID"],
++            timeout=int(env.get("TIMEOUT_PER_TASK") or 3600),
++            max_retries=int(env.get("MAX_RETRIES") or 2),
++            log_dir=log_dir,
++        )
++    ]
++    if failed:
++        print(f"no output for: {', '.join(failed)}", flush=True)
++        return 1
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/harness2/benchmarks/jobbench.py b/harness2/benchmarks/jobbench.py
+index 5647a36..548f148 100644
+--- a/harness2/benchmarks/jobbench.py
++++ b/harness2/benchmarks/jobbench.py
+@@ -39,6 +39,7 @@ from ..core import tree as HT
+ from ..core.spec import BenchPrompts, BenchSpec, resolve_channel_model
+ from ..install import codex_config_error
+ from ..substrate.base import Install, RunRequest
++from ..substrate.claudecode import ClaudeCodeSubstrate
+ from ..substrate.codex import CodexSubstrate
+ from ..substrate.opencode import OUTPUT_TOKEN_MAX, OpencodeSubstrate
+ from .tasks import discover, select
+@@ -47,6 +48,7 @@ _RUNNER_DIR = config.THIRD_PARTY / "jb_runner"
+ _STORE_SEED_LOCK = threading.Lock()
+ 
+ OC_RUNNER = Path(__file__).resolve().parent / "jb_opencode_runner.py"
++CC_RUNNER = Path(__file__).resolve().parent / "jb_claude_runner.py"
+ CX_RUNNER = _RUNNER_DIR / "run_benchmark_codex_cli_adapt.sh"
+ OC_BASE_HARNESS = _RUNNER_DIR / "harness_baseline_oc"
+ CX_BASE_HARNESS = _RUNNER_DIR / "codex_base_harness"
+@@ -494,9 +496,9 @@ def render_opencode_tree(staged: Path, render_dir: Path, ctx: dict) -> None:
+             shutil.copy(p, rd / ".opencode" / "plugin" / p.name)
+ 
+ 
+-_INSTALL_MODE = {"oc": "workspace_agents_md", "cx": "codex_root"}
++_INSTALL_MODE = {"oc": "workspace_agents_md", "cx": "codex_root", "cc": "workspace_agents_md"}
+ 
+-_DEFAULT_TIMEOUT = {"oc": 2400, "cx": 3600}
++_DEFAULT_TIMEOUT = {"oc": 2400, "cx": 3600, "cc": 2400}
+ 
+ 
+ def _channels() -> dict:
+@@ -507,7 +509,7 @@ def _channels() -> dict:
+ 
+ def make_spec(substrate: str) -> BenchSpec:
+     if substrate not in _INSTALL_MODE:
+-        raise ValueError(f"JobBench substrate must be 'oc' or 'cx', got {substrate!r}")
++        raise ValueError(f"JobBench substrate must be 'oc', 'cx' or 'cc', got {substrate!r}")
+     return BenchSpec(
+         name="jb",
+         runs_root=config.RUNS / "jb",
+@@ -516,7 +518,7 @@ def make_spec(substrate: str) -> BenchSpec:
+         channels=_channels(),
+         domain_word="profession",
+         leak_globs=("RUBRICS.json", "eval_result/**", "expected/**", "reference/**"),
+-        allow_subagents=(substrate == "oc"),
++        allow_subagents=(substrate in ("oc", "cc")),
+         obs_trunc=config.JB_OBS_TRUNC,
+         proposer_deliverables="contents",
+     )
+@@ -637,12 +639,15 @@ class JobBenchAdapter:
+     ):
+         self.split_file = split_file
+         self.spec = make_spec(substrate)
+-        launcher = self._launch_opencode if substrate == "oc" else self._launch_codex
+-        self.substrate = (
+-            OpencodeSubstrate(launcher=launcher)
+-            if substrate == "oc"
+-            else CodexSubstrate(launcher=launcher)
+-        )
++        if substrate == "cc":
++            self.substrate = ClaudeCodeSubstrate(launcher=self._launch_claude)
++        else:
++            launcher = self._launch_opencode if substrate == "oc" else self._launch_codex
++            self.substrate = (
++                OpencodeSubstrate(launcher=launcher)
++                if substrate == "oc"
++                else CodexSubstrate(launcher=launcher)
++            )
+         self.timeout = int(timeout or _DEFAULT_TIMEOUT[substrate])
+         self.store = Path(store_root) if store_root else config.RUNS / "jb" / "dataset"
+ 
+@@ -813,6 +818,27 @@ class JobBenchAdapter:
+         self._run_runner(OC_RUNNER, env, wall=2 * t + 600, label=label)
+         return [self._require_artifacts(task_id, label)]
+ 
++    def _launch_claude(self, req: RunRequest, install: Install) -> list[Path]:
++        task_id, label, t = self._launch_common(req)
++        self.substrate.preflight()
++        render_dir = Path(tempfile.mkdtemp(prefix=f"hrender_{label}_"))
++        render_opencode_tree(install.staging_dir, render_dir, _render_ctx(self.domain_of(task_id)))
++        env = {
++            **config.scrub_env(keep=config.CLAUDE_CODE_AUTH_KEYS),
++            "TASK_IDS": task_id,
++            "LABEL": label,
++            "HARNESS_RENDER_DIR": str(render_dir),
++            "TASKS_BASE_DIR": str(self.store),
++            "MODEL_ID": config.SOLVER_MODEL_OC.split("/", 1)[-1],
++            "TIMEOUT_PER_TASK": str(t),
++            "MAX_RETRIES": "2",
++        }
++        try:
++            self._run_runner(CC_RUNNER, env, wall=2 * t + 600, label=label)
++        finally:
++            shutil.rmtree(render_dir, ignore_errors=True)
++        return [self._require_artifacts(task_id, label)]
++
+     def _launch_codex(self, req: RunRequest, install: Install) -> list[Path]:
+         task_id, label, t = self._launch_common(req)
+         self.substrate.preflight()
+@@ -957,7 +983,7 @@ class JobBenchAdapter:
+         return str(self._extract(d)["flat"]) if d.is_dir() else ""
+ 
+     def base_harness(self) -> Path:
+-        base = OC_BASE_HARNESS if self.substrate.name == "oc" else CX_BASE_HARNESS
++        base = OC_BASE_HARNESS if self.substrate.name in ("oc", "cc") else CX_BASE_HARNESS
+         if not HT.is_tree(self.substrate.surface(), base):
+             raise FileNotFoundError(
+                 f"JobBench base harness missing or not a {self.substrate.surface().name} "
+diff --git a/harness2/cli/_common.py b/harness2/cli/_common.py
+index 06d4130..dd23524 100644
+--- a/harness2/cli/_common.py
++++ b/harness2/cli/_common.py
+@@ -29,7 +29,7 @@ from ..core.spec import BenchmarkAdapter
+ 
+ BENCHES = ("jb", "wb", "lab")
+ WB_SUBSETS = ("office", "web", "code")
+-SUBSTRATES = ("oc", "cx")
++SUBSTRATES = ("oc", "cx", "cc")
+ 
+ MODES_DEFAULT = "parallel"
+ MODES_HELP = (
+diff --git a/harness2/cli/check.py b/harness2/cli/check.py
+index 638eaab..9d6aea9 100644
+--- a/harness2/cli/check.py
++++ b/harness2/cli/check.py
+@@ -26,7 +26,7 @@ def main(argv=None):
+     p = argparse.ArgumentParser(description=__doc__)
+     p.add_argument("--bench", choices=("jb", "lab", "wb"), required=True)
+     p.add_argument("--subset", choices=("office", "web", "code"))
+-    p.add_argument("--substrate", choices=("oc", "cx"), default="oc")
++    p.add_argument("--substrate", choices=("oc", "cx", "cc"), default="oc")
+     args = p.parse_args(argv)
+     try:
+         adapter = make_adapter(args.bench, args.subset, args.substrate)
+diff --git a/harness2/cli/setup.py b/harness2/cli/setup.py
+index 6c9afc3..f40595d 100644
+--- a/harness2/cli/setup.py
++++ b/harness2/cli/setup.py
+@@ -32,7 +32,7 @@ def main(argv=None):
+         default=None,
+         help="wb only: one subset to install; omitted installs office, web, and code",
+     )
+-    p.add_argument("--substrate", choices=("oc", "cx"), default="oc")
++    p.add_argument("--substrate", choices=("oc", "cx", "cc"), default="oc")
+     p.add_argument("--dry-run", action="store_true")
+     args = p.parse_args(argv)
+     if args.subset and args.benchmark != "wb":
+diff --git a/harness2/config.py b/harness2/config.py
+index 3228888..af53f63 100644
+--- a/harness2/config.py
++++ b/harness2/config.py
+@@ -172,7 +172,20 @@ WB_MAX_JOBS = {"oc": 1, "cx": 1}
+ WB_MAX_TRIALS = {"oc": 2, "cx": 2}
+ WB_MODEL_CONNECTION = "local_proxy"
+ 
+-DEFAULT_PROPOSER_CHANNEL = "opencode"
++# Lab addition: HARNESS2_SUBSCRIPTION=1 runs every Claude call (executor, improver) through the
++# logged-in Claude Code subscription instead of Vertex AI.
++SUBSCRIPTION = env("HARNESS2_SUBSCRIPTION", "") == "1"
++DEFAULT_PROPOSER_CHANNEL = env("HARNESS2_PROPOSER_CHANNEL", "opencode")
++# Credentials Claude Code itself needs when it runs on Amazon Bedrock instead of a subscription.
++# Kept (not scrubbed) for the Claude Code executor and improver only.
++CLAUDE_CODE_AUTH_KEYS = (
++    "CLAUDE_CODE_USE_BEDROCK",
++    "ANTHROPIC_BEDROCK_BASE_URL",
++    "AWS_ACCESS_KEY_ID",
++    "AWS_SECRET_ACCESS_KEY",
++    "AWS_SESSION_TOKEN",
++    "AWS_BEARER_TOKEN_BEDROCK",
++)
+ PROPOSER_MODEL_BY_CHANNEL = {"opencode": IMPROVER_MODEL, "claude_cli": IMPROVER_MODEL}
+ PHASE_WIDTH = 2
+ TRANSPORT_ATTEMPTS = 2
+@@ -181,7 +194,7 @@ PROPOSER_CONCURRENCY = 2
+ 
+ def validate_models(*, judge: bool = False) -> None:
+     require("HARNESS2_SOLVER_MODEL", needed_by="executor rollouts")
+-    if "/" not in SOLVER_MODEL_OC or "/" not in IMPROVER_MODEL:
++    if "/" not in SOLVER_MODEL_OC or ("/" not in IMPROVER_MODEL and not SUBSCRIPTION):
+         raise ConfigError("Executor and improver models must use OpenCode's provider/model syntax")
+     if any(m.startswith("google-vertex") for m in (SOLVER_MODEL_OC, IMPROVER_MODEL)):
+         if not VERTEX_PROJECT:
+diff --git a/harness2/core/proposer.py b/harness2/core/proposer.py
+index 0652863..71b9548 100644
+--- a/harness2/core/proposer.py
++++ b/harness2/core/proposer.py
+@@ -93,9 +93,14 @@ class Proposer:
+             raise ValueError("Set HARNESS2_IMPROVER_MODEL before starting model sessions")
+ 
+     def env(self) -> dict[str, str]:
+-        keep = () if self.spec.kind == "claude_cli" else config.provider_keys(self.spec.model)
+-        e = config.scrub_env(keep=keep)
+         if self.spec.kind == "claude_cli":
++            keep = config.CLAUDE_CODE_AUTH_KEYS if config.SUBSCRIPTION else ()
++        else:
++            keep = config.provider_keys(self.spec.model)
++        e = config.scrub_env(keep=keep)
++        if self.spec.kind == "claude_cli" and config.SUBSCRIPTION:
++            e["ANTHROPIC_MODEL"] = self.spec.model
++        elif self.spec.kind == "claude_cli":
+             e.update(
+                 {
+                     "CLAUDE_CODE_USE_VERTEX": "1",
+@@ -211,6 +216,8 @@ class Proposer:
+             "--effort",
+             self.spec.effort,
+         ]
++        if config.SUBSCRIPTION:
++            cmd += ["--model", self.spec.model, "--setting-sources", "project", "--strict-mcp-config"]
+         stdin = mission
+         if system:
+             if len(system) > SYSTEM_ARG_MAX:
+diff --git a/harness2/preflight.py b/harness2/preflight.py
+index 93651cd..bf9903f 100644
+--- a/harness2/preflight.py
++++ b/harness2/preflight.py
+@@ -78,7 +78,11 @@ def check(adapter, *, judge=False) -> list[str]:
+ 
+     if any(
+         m.startswith("google-vertex") for m in (config.SOLVER_MODEL_OC, config.IMPROVER_MODEL)
+-    ) or (judge and (bench == "wb" or config.JUDGE_MODEL.startswith(("claude", "gemini")))):
++    ) or (
++        judge
++        and not config.SUBSCRIPTION
++        and (bench == "wb" or config.JUDGE_MODEL.startswith(("claude", "gemini")))
++    ):
+         probe(
+             "Google Application Default Credentials",
+             ["gcloud", "auth", "application-default", "print-access-token"],
+diff --git a/harness2/substrate/__init__.py b/harness2/substrate/__init__.py
+index 3fa7f65..7a1e374 100644
+--- a/harness2/substrate/__init__.py
++++ b/harness2/substrate/__init__.py
+@@ -21,6 +21,7 @@ carries CODEX_SURFACE and one. Benchmark adapters supply the launcher body.
+ from .base import Install, Launcher, RunRequest, Substrate
+ from .codex import CODEX_SURFACE, CodexSubstrate
+ from .opencode import OPENCODE_SURFACE, OpencodeSubstrate
++from .claudecode import CLAUDECODE_SURFACE, ClaudeCodeSubstrate
+ 
+ __all__ = [
+     "Install",
+@@ -31,4 +32,6 @@ __all__ = [
+     "OPENCODE_SURFACE",
+     "CodexSubstrate",
+     "CODEX_SURFACE",
++    "ClaudeCodeSubstrate",
++    "CLAUDECODE_SURFACE",
+ ]
+diff --git a/harness2/substrate/claudecode.py b/harness2/substrate/claudecode.py
+new file mode 100644
+index 0000000..62ef9d4
+--- /dev/null
++++ b/harness2/substrate/claudecode.py
+@@ -0,0 +1,132 @@
++# Copyright 2026 Google LLC (structure); Claude Code substrate added for the
++# procedure-rsi-harness comparison lab.
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#     https://www.apache.org/licenses/LICENSE-2.0
++
++"""ClaudeCodeSubstrate: Claude Code (headless `claude -p`) as a solver substrate.
++
++Same c1..c7 editable tree as OpenCode, rendered to Claude Code's native layout:
++
++    AGENTS.md                      -> CLAUDE.md                 (always-on text)
++    .opencode/skills/<n>/SKILL.md  -> .claude/skills/<n>/SKILL.md
++    .opencode/agent/<n>.md         -> .claude/agents/<n>.md      (name: added)
++    scripts/                       -> scripts/
++
++c8 (OpenCode plugins) has no Claude Code equivalent and is removed from the surface, so the
++improver never spends edits on a lever this executor cannot load. The run uses the logged-in
++Claude subscription; `--setting-sources project` and `--strict-mcp-config` keep the
++operator's user-level settings, plugins, memory and MCP servers out of the rollout.
++"""
++
++from __future__ import annotations
++
++import dataclasses
++import json
++import shutil
++from pathlib import Path
++
++from .opencode import OPENCODE_SURFACE, OpencodeSubstrate, _clip, _TRUNC_FMT
++
++CLAUDECODE_SURFACE = dataclasses.replace(
++    OPENCODE_SURFACE,
++    name="claudecode",
++    plugin_dir=None,
++    stubs=tuple(s for s in OPENCODE_SURFACE.stubs if not s[0].startswith("plugin/")),
++)
++
++
++class ClaudeCodeSubstrate(OpencodeSubstrate):
++    """OpenCode's install mode and tree, Claude Code's launcher and event stream."""
++
++    name = "cc"
++
++    def surface(self):
++        return CLAUDECODE_SURFACE
++
++    def read_trajectory(
++        self, stream_path: Path, *, obs_trunc: int, max_chars: int, args_trunc: int = 400
++    ) -> str:
++        return render_stream_json(
++            Path(stream_path), obs_trunc=obs_trunc, max_chars=max_chars, args_trunc=args_trunc
++        )
++
++    def preflight(self) -> None:
++        if not shutil.which("claude"):
++            raise RuntimeError("`claude` (Claude Code CLI) not on PATH; install and log in.")
++
++
++def _block_text(content) -> str:
++    if isinstance(content, str):
++        return content
++    if isinstance(content, list):
++        out = []
++        for b in content:
++            if isinstance(b, dict):
++                if b.get("type") == "text":
++                    out.append(str(b.get("text", "")))
++                elif b.get("type") == "image":
++                    out.append("(image)")
++            else:
++                out.append(str(b))
++        return "\n".join(out)
++    return "" if content is None else json.dumps(content, default=str)[:2000]
++
++
++def render_stream_json(
++    path: Path, *, obs_trunc: int, max_chars: int, args_trunc: int = 400
++) -> str:
++    """Render `claude -p --output-format stream-json --verbose` into the shared grammar."""
++    try:
++        raw = Path(path).read_text(encoding="utf-8", errors="replace")
++    except OSError as e:
++        return f"(failed to read trajectory: {e})"
++    lines: list[str] = []
++    for ln in raw.splitlines():
++        ln = ln.strip()
++        if not ln.startswith("{"):
++            continue
++        try:
++            ev = json.loads(ln)
++        except json.JSONDecodeError:
++            continue
++        if not isinstance(ev, dict):
++            continue
++        t = ev.get("type")
++        if t == "error":
++            err = ev.get("error") or {}
++            msg = (err.get("data") or {}).get("message") or err.get("message") or str(err)
++            lines.append(f"[ERROR] {_clip(msg, 300)}")
++        elif t == "assistant":
++            for b in (ev.get("message") or {}).get("content") or []:
++                if not isinstance(b, dict):
++                    continue
++                if b.get("type") == "text" and str(b.get("text", "")).strip():
++                    lines.append(f"[ASSISTANT] {_clip(b['text'], obs_trunc)}")
++                elif b.get("type") == "thinking" and str(b.get("thinking", "")).strip():
++                    lines.append(f"[THINKING] {_clip(b['thinking'], obs_trunc)}")
++                elif b.get("type") == "tool_use":
++                    args = json.dumps(b.get("input"), default=str, ensure_ascii=False)
++                    lines.append(f"[ACTION] {b.get('name', 'tool')}({_clip(args, args_trunc)})")
++        elif t == "user":
++            content = (ev.get("message") or {}).get("content")
++            if isinstance(content, list):
++                for b in content:
++                    if isinstance(b, dict) and b.get("type") == "tool_result":
++                        tag = "OBSERVATION ERROR" if b.get("is_error") else "OBSERVATION"
++                        lines.append(f"[{tag}] {_clip(_block_text(b.get('content')), obs_trunc)}")
++        elif t == "result" and ev.get("is_error"):
++            lines.append(f"[ERROR] result: {ev.get('subtype')} {_clip(ev.get('result'), 300)}")
++    rendered = "\n".join(lines).strip()
++    if not rendered:
++        return "(no parseable events in trajectory)"
++    if len(rendered) > max_chars:
++        dropped = len(rendered) - max_chars
++        rendered = rendered[:max_chars] + "\n" + _TRUNC_FMT.format(n=dropped)
++    return rendered
++
++
++__all__ = ["CLAUDECODE_SURFACE", "ClaudeCodeSubstrate", "render_stream_json"]
