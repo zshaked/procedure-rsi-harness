@@ -1,0 +1,26 @@
+{
+ "about": "Job queue for the work machine. Read by a copy of lab/queue_runner.py kept OUTSIDE the repo. Jobs are data: an allowlisted cmd and plain arguments, run once each, in order. Paths are relative to the repo root. Credentials and endpoints come from the runner's environment, never from here. A job id runs once: to retry a failed or refused job, add it again under a new id.",
+ "jobs": [
+  {
+   "id": "001-screen-plan",
+   "cmd": "screen",
+   "args": [
+    "plan"
+   ]
+  },
+  {
+   "id": "002-smoke-3",
+   "cmd": "run_base",
+   "args": [
+    "--tag",
+    "smoke3",
+    "--tasks-file",
+    "lab/jb_subset12.json",
+    "--first",
+    "3",
+    "--workers",
+    "3"
+   ]
+  }
+ ]
+}

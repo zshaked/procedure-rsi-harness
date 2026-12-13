@@ -62,6 +62,11 @@ check from a different family is planned before any claim leaves the lab.
 | `cc_judge_shim.py` | Local OpenAI-compatible `/v1/chat/completions` that runs each judge call through Claude Code (earlier route) |
 | `audit_leaks.py` | Flags any trajectory or improver session that touched rubrics or benchmark data |
 | `analyze.py` | Per-task paired differences between arms with bootstrap 95% CIs → `$LAB_RESULTS/summary.json` |
-| `RUN_ON_BEDROCK.md` | Exact steps to run the validation on Amazon Bedrock |
+| `RUN_ON_BEDROCK.md` | Runbook for company endpoints (Bedrock, OpenAI-compatible, SageMaker): phases, screen, job queue |
+| `screen.py` | Viability screen: 16 candidate harnesses (trace-fed, score-fed, expert, controls), frozen predictions, paired gains, heterogeneity, kill criteria → `screen/report.md` |
+| `candidates/pilot_e1_1.md` | The rule the OpenRouter pilot accepted, replayed as a screen candidate |
+| `queue/jobs.json`, `queue_runner.py` | Job queue for the work machine: allowlisted commands as data; copy the runner outside the repo |
+| `rejudge.py`, `noise.py`, `paired.py` | Re-judging, noise decomposition and paired comparisons (Phase 1) |
+| `make_canary.py`, `key_proxy.py`, `bedrock_shim.py`, `endpoints_env.sh`, `export_results.py` | Judge-hacking canary, endpoint plumbing, sanitized export |
 
 `results/` and `results_openrouter/` are generated and not committed: they hold model outputs and judge verdicts that quote benchmark rubrics.

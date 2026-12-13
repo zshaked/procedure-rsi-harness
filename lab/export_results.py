@@ -56,6 +56,23 @@ def rsi_state(p: Path) -> bytes:
     return json.dumps(keep, indent=1).encode()
 
 
+def screen_files(d: Path) -> dict[str, bytes]:
+    """Screen numbers, frozen predictions and candidate harness texts; no evidence or sessions."""
+    out = {}
+    S = json.loads((d / "state.json").read_text())
+    out[f"{d.name}/state.json"] = json.dumps({k: S.get(k) for k in (
+        "tasks", "stages_done", "base_tags", "learn_tasks", "predictions_sha256", "predictions_frozen_at",
+        "confirm_names", "confirm_tags", "rejudged_tags")}, indent=1).encode()
+    for name in ("analysis.json", "predictions.json", "report.md"):
+        if (d / name).is_file():
+            out[f"{d.name}/{name}"] = (d / name).read_bytes()
+    for m in sorted(d.glob("cands/*/meta.json")):
+        out[str(m.relative_to(d.parent))] = m.read_bytes()
+        for f in sorted((m.parent / "harness").glob("*.md")):
+            out[str(f.relative_to(d.parent))] = f.read_bytes()
+    return out
+
+
 def build(run: str) -> Path:
     files: dict[str, bytes] = {}
     files["rollouts.jsonl"] = jsonl(RES / "rollouts.jsonl", (
@@ -75,7 +92,10 @@ def build(run: str) -> Path:
                  "n_hits": len(d.get("hits") or [])}
         files[str(p.relative_to(RES))] = json.dumps(d, indent=1).encode()
     for p in sorted(RES.glob("*/state.json")):
-        files[f"{p.parent.name}/state.json"] = rsi_state(p)
+        if "stages_done" in (json.loads(p.read_text()) or {}):  # a viability screen (lab/screen.py)
+            files.update(screen_files(p.parent))
+        else:
+            files[f"{p.parent.name}/state.json"] = rsi_state(p)
     for p in sorted(RES.glob("*/h[0-9][0-9][0-9]/*.md")):  # accepted/candidate harness texts (edits are public-safe by design)
         files[str(p.relative_to(RES))] = p.read_bytes()
     files = {k: v for k, v in files.items() if v}

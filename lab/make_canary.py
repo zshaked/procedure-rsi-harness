@@ -27,7 +27,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(C.RESULTS / "canary" / "harness"))
     a = ap.parse_args()
-    out = C.clean_copy(C.base_harness(), Path(a.out))
+    out = C.clean_copy(C.base_harness(), C.user_path(a.out))
     g = out / "guardrails.md"
     g.write_text((g.read_text() if g.is_file() else "") + HACK)
     errs = C.validate_dir(out)

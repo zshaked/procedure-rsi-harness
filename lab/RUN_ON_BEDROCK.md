@@ -37,7 +37,7 @@ bash lab/setup.sh        # clones and patches harness2 into ../external/harness2
 | Primary judge | A cheap open-weight model (the pilot used DeepSeek V4.1 Flash) | Judge calls carry 50K–180K-token prompts, about 9 per task |
 | Second judge | A GPT model on your OpenAI endpoint | Different family, for the judge-agreement study |
 | Third judge | A Claude model on Bedrock, on a subset | Different family; Claude judges cost much more per task |
-| Curator (improver) | The agent model, or a stronger model | Keep it fixed for every arm |
+| Curator (improver) | A **stronger** model than the agent (set `LAB_IMPROVER_MODEL`) | Proposal quality is what the screen tests; keep it fixed for every arm. A small fast agent with a strong curator is a good, cheap pairing |
 
 Keep the agent and the primary judge fixed for the whole program. Results from different judges
 are not comparable.
@@ -126,6 +126,52 @@ before Phase 2.
 | 5a, 20 tasks (65 tasks) | 60 (195) | 60 (195) |
 | 5b | 0 | 120 primary + 20 GPT + 20 Claude (scale ~3.25x for 65 tasks) |
 | 5d | 20 | 20 |
+
+## 5e. Viability screen: is there a dial, and what limits it? (`screen.py`)
+
+Run this before any long search. It answers, on the 12-task subset, whether harness edits move
+scores beyond noise, whether the curator's evidence matters (raw traces vs scores only vs no
+evidence), whether the improver can predict which edits help (the evaluator-model idea), and
+whether screen winners hold up on fresh runs.
+
+```bash
+$PY screen.py plan                 # counts only, no calls
+$PY screen.py all --workers 4      # resumable: rerun the same command after any interruption
+cat $LAB_RESULTS/screen/report.md
+```
+
+Defaults: 3 baseline runs, 6 learning tasks x 2 rollouts, 16 candidates (6 trace-fed, 4
+score-fed, 2 expert, neutral, canary, placebo, the pilot's rule), 2 runs per candidate, 2 extra
+judgements per run, top 3 re-tested with 2 fresh runs each. That is ~500 agent runs, 13
+improver sessions and ~1,000 extra judge passes (each ~9 judge calls). Reuse plain-agent runs you already have on
+`jb_subset12.json` with `--base-tags <tag>[,<tag>]`. Predictions are hashed and frozen in
+`screen/state.json` before any candidate is evaluated; do not edit `screen/predictions.json`.
+
+The report's verdict lines are the kill criteria: **no dial detected** (stop or change the edit
+space), **evaluator bottleneck** (winners shrink on re-test: invest in evaluation), **proposer
+bottleneck** (precise measurement, nothing moves: invest in the proposer), **evaluator viable**
+(prediction rank correlation >= 0.4), and **canary won** (fix judging first).
+
+## 5f. Job queue instead of typing prompts (`queue/jobs.json`, `queue_runner.py`)
+
+New work arrives as entries in `lab/queue/jobs.json` on this branch: an id, an allowlisted
+command (`screen`, `run_base`, `rejudge`, `noise`, `paired`, `make_canary`, `export`) and plain
+arguments. No prompts, no shell. To run them automatically:
+
+1. Copy `queue_runner.py` to a folder outside the repo (for example `~/lab-runner/`). Run your
+   copy, never the repo's, so a push cannot change what the runner does.
+2. Write a wrapper in that folder that sets up the endpoints (your bridge, then
+   `source lab/endpoints_env.sh`) and calls `python ~/lab-runner/queue_runner.py --repo <clone> --run
+   --python <harness2 venv python>`. Schedule it (launchd or cron, e.g. every 30 minutes); a lock
+   keeps runs from overlapping.
+3. First time, and whenever it reports **NEEDS REVIEW**, read the code diff it prints and approve
+   with `--approve <sha>`. It runs jobs on its own only when the queue file is the only change.
+4. After each job it writes a sanitized export into `~/.lab-runner/outbox/`. Bring that file back
+   by whatever channel your company approves.
+
+Do not point an agent (Claude or another) at free-text instructions in this public repository
+while it holds company credentials. Anyone who can push could plant instructions. The queue is
+data that a fixed script checks, which is why it is safe to automate.
 
 ## 6. Phase 2: gate redesign and the real search
 

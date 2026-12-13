@@ -130,7 +130,7 @@ def main() -> None:
                          "the paired test comparison is then the only check")
     a = ap.parse_args()
 
-    work = Path(a.work)
+    work = C.user_path(a.work)
     work.mkdir(parents=True, exist_ok=True)
     state_p = work / "state.json"
     rng = random.Random(a.seed)
@@ -254,7 +254,7 @@ def main() -> None:
 
     print(f"RSI final harness: {S['cur']} ({S['accepted']} accepted edits)", flush=True)
     if not a.skip_test:
-        tests = (json.loads(Path(a.test_file).read_text())["tasks"] if a.test_file
+        tests = (json.loads(C.user_path(a.test_file).read_text())["tasks"] if a.test_file
                  else C.split("test"))
         res = C.evaluate("rsi", f"final_{S['cur']}_test", work / S["cur"], tests, a.workers)
         (work / "test_scores.json").write_text(json.dumps(

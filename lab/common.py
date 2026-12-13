@@ -21,7 +21,14 @@ from pathlib import Path
 LAB = Path(__file__).resolve().parent
 H2 = Path(os.environ.get("HARNESS2_ROOT", LAB.parents[1] / "external" / "harness2"))
 sys.path.insert(0, str(H2))
+CWD0 = Path.cwd()  # the caller's directory: relative paths on the command line mean this
 os.chdir(H2)  # harness2 reads .env and relative runs/ from its root
+
+
+def user_path(p: str | Path) -> Path:
+    """A path the user typed, resolved against the directory the script was started from."""
+    p = Path(p).expanduser()
+    return p if p.is_absolute() else CWD0 / p
 
 from harness2 import config  # noqa: E402
 from harness2.benchmarks.jobbench import OC_BASE_HARNESS, JobBenchAdapter  # noqa: E402
