@@ -18,6 +18,7 @@ import random
 from pathlib import Path
 
 LAB = Path(__file__).resolve().parent
+RES = Path(os.environ.get("LAB_RESULTS", LAB / "results"))
 H2RUNS = Path(os.environ.get("HARNESS2_ROOT", LAB.parents[1] / "external" / "harness2")) / "runs" / "lab" / "jb"
 
 
@@ -53,17 +54,17 @@ def main():
     a = ap.parse_args()
     test = json.loads((LAB / "jb_lab_31_34.json").read_text())["test"]
     flagged = set()
-    audit = LAB / "results" / "leak_audit.json"
+    audit = RES / "leak_audit.json"
     if audit.exists():
         for h in json.loads(audit.read_text())["hits"]:
             flagged |= {t for t in test if t.replace("/", "_") in h["file"] or t in h["file"]}
     arms = {
-        "base": _test(LAB / "results" / "base" / f"{a.base_tag}.json"),
-        "base_rerun": _test(LAB / "results" / "base" / f"{a.base_tag[:-1]}2.json")
+        "base": _test(RES / "base" / f"{a.base_tag}.json"),
+        "base_rerun": _test(RES / "base" / f"{a.base_tag[:-1]}2.json")
         if a.base_tag.endswith("1") else {},
         "h2_k1": _rows(H2RUNS / a.ns / "judged.json", False),
-        "mh": _test(LAB / "results" / "meta_harness" / "test_scores.json"),
-        "rsi": _test(LAB / "results" / "rsi" / "test_scores.json"),
+        "mh": _test(RES / "meta_harness" / "test_scores.json"),
+        "rsi": _test(RES / "rsi" / "test_scores.json"),
     }
     arms = {k: {t: v for t, v in d.items() if t in test and t not in flagged}
             for k, d in arms.items() if d}
@@ -83,7 +84,7 @@ def main():
                                            "ci95": [round(lo, 2), round(hi, 2)],
                                            "wins": sum(d > 0 for d in diffs),
                                            "losses": sum(d < 0 for d in diffs)}
-    (LAB / "results" / "summary.json").write_text(json.dumps(out, indent=1))
+    (RES / "summary.json").write_text(json.dumps(out, indent=1))
     print(json.dumps(out, indent=1))
 
 

@@ -5,12 +5,31 @@ the verifier-gated loop in `DESIGN.md` beat a plain agent with the same model, t
 If it does, Harness² and Meta-Harness come back as rivals for the paper. Plan of record:
 the "RSI harness vs Harness²" comparison plan; this directory is its cheap first step.
 
-## Frozen setup
+## Frozen setup (OpenRouter route — active pilot)
 
 | Piece | Choice |
 |---|---|
 | Benchmark | JobBench main (65 tasks), Hugging Face revision recorded by setup in `dataset/main/.harness2-download.json` |
-| Split | `jb_lab_31_34.json`: 31 train / 34 test, the sizes Harness² reports (its own partition is not released); `make_split.py` makes it |
+| Split | `jb_lab_31_34.json`: 31 train / 34 test (`make_split.py`). Pilot test subset: `jb_subset12.json` (`random.Random(42).sample(sorted(test), 12)`, first 3 = floor check) |
+| Agent & improver | GLM-5.3 on OpenRouter (`z-ai/glm-5.3`) via Harness²'s OpenCode runner (`LAB_SUBSTRATE=oc`, `LAB_IMPROVER=opencode`) |
+| Grader | JobBench's unchanged `judge.py` pointed at DeepSeek V4.1 Flash (`deepseek/deepseek-v4.1-flash`) via the local proxy |
+| Proxy & hosts | `or_proxy.py` on `127.0.0.1:8766`: holds the OpenRouter key (clients get a dummy key), restricts to allowed models, pins `fp8`/`bf16` providers sorted by price, enforces `LAB_BUDGET_USD`, and logs every call to `$LAB_RESULTS/or_calls.jsonl` (`GET /lab/spend` for live spend) |
+| Isolation | Deny rules for rubric hosts, OpenCode `external_directory: deny`, then `audit_leaks.py` over every trajectory and improver session |
+
+```bash
+export OPENROUTER_API_KEY=...              # or OPENROUTER_KEY_FILE; never commit or log it
+export LAB_RESULTS=$PWD/lab/results_openrouter
+export LAB_BUDGET_USD=20
+nohup python3 lab/or_proxy.py --port 8766 > lab/results_openrouter/proxy.log 2>&1 &
+source lab/or_env.sh                       # points all components at the proxy; unsets raw keys
+```
+
+## Earlier setup (Claude Code route — reference only)
+
+Keep scores from the two routes separate; they use different models and judges.
+
+| Piece | Choice |
+|---|---|
 | Executor | Claude Code, headless (`claude -p`), Claude Haiku 5.5, 3,600 s wall cap per rollout |
 | Agent shell | Harness²'s JobBench runner with a Claude Code substrate added (`patches/harness2-claude-code.patch`): same prompt, staging, retries and output contract as its OpenCode runner |
 | Harness files | Harness²'s c1–c7 tree (system prompt, guardrails, memory, tool guidance, skills, subagents, scripts), rendered to `CLAUDE.md` and `.claude/` |
@@ -18,7 +37,7 @@ the "RSI harness vs Harness²" comparison plan; this directory is its cheap firs
 | Improver | Claude Sonnet 5.5 (curator for the RSI arm; proposer for Meta-Harness) |
 | Isolation | `--setting-sources project`, `--strict-mcp-config`, auto-memory off, deny rules for the hosts that publish rubrics, then `audit_leaks.py` over every trajectory |
 
-The grader is the same model family as the executor. That is a known bias (self-preference);
+The Claude route grader is the same model family as the executor (known self-preference bias);
 `analyze.py` reports paired differences, which cancel a constant bias, and a second-judge
 check from a different family is planned before any claim leaves the lab.
 
@@ -35,11 +54,14 @@ check from a different family is planned before any claim leaves the lab.
 | File | What it does |
 |---|---|
 | `setup.sh` | Clones Harness² at the pinned commit, applies the patch, installs, downloads JobBench |
-| `common.py` | Shared rollout, judging, logging (`results/rollouts.jsonl`), tree validation, improver sessions |
-| `cc_judge_shim.py` | Local OpenAI-compatible `/v1/chat/completions` that runs each judge call through Claude Code |
+| `common.py` | Shared rollout, judging, logging (`$LAB_RESULTS/rollouts.jsonl`), tree validation, improver sessions |
+| `or_proxy.py` | Local OpenAI-compatible proxy to OpenRouter: holds key, pins `fp8`/`bf16`, enforces `LAB_BUDGET_USD`, logs `or_calls.jsonl` |
+| `or_env.sh` | Environment setup pointing OpenCode, judge, and improver at `or_proxy.py` and unsetting raw API keys |
+| `bin/timeout` | Minimal GNU-style `timeout` wrapper for macOS used by Harness²'s OpenCode runner |
+| `jb_subset12.json` | Fixed 12-task pilot test subset (first 3 = floor check) |
+| `cc_judge_shim.py` | Local OpenAI-compatible `/v1/chat/completions` that runs each judge call through Claude Code (earlier route) |
 | `audit_leaks.py` | Flags any trajectory or improver session that touched rubrics or benchmark data |
-| `analyze.py` | Per-task paired differences between arms with bootstrap 95% CIs → `results/summary.json` |
+| `analyze.py` | Per-task paired differences between arms with bootstrap 95% CIs → `$LAB_RESULTS/summary.json` |
 | `RUN_ON_BEDROCK.md` | Exact steps to run the validation on Amazon Bedrock |
 
-`results/` is generated and not committed: it holds model outputs and judge verdicts that quote
-benchmark rubrics.
+`results/` and `results_openrouter/` are generated and not committed: they hold model outputs and judge verdicts that quote benchmark rubrics.

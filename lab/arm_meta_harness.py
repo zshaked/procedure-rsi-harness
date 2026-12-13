@@ -131,7 +131,7 @@ def main() -> None:
         new.mkdir()
         t0 = time.time()
         try:
-            C.claude_session(PROPOSER_PROMPT.format(n=a.cands), work,
+            C.improver_session(PROPOSER_PROMPT.format(n=a.cands), work,
                              log=work / "sessions" / f"iter{it}.json")
         except Exception as e:
             print(f"iter {it}: proposer failed: {e}", flush=True)

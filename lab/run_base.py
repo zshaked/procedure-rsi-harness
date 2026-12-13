@@ -10,9 +10,14 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--tag", required=True)
 ap.add_argument("--split", default="test")
 ap.add_argument("--tasks", default="")
+ap.add_argument("--tasks-file", default="", help="JSON with a `tasks` list")
+ap.add_argument("--first", type=int, default=0, help="only the first N tasks")
 ap.add_argument("--workers", type=int, default=3)
 a = ap.parse_args()
-tasks = a.tasks.split(",") if a.tasks else C.split(a.split)
+tasks = (a.tasks.split(",") if a.tasks else
+         json.load(open(a.tasks_file))["tasks"] if a.tasks_file else C.split(a.split))
+if a.first:
+    tasks = tasks[: a.first]
 d = C.RESULTS / "base"; d.mkdir(exist_ok=True)
 h = C.clean_copy(C.base_harness(), d / "harness")
 res = C.evaluate("base", a.tag, h, tasks, a.workers)

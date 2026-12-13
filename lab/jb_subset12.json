@@ -1,0 +1,17 @@
+{
+ "rule": "random.Random(42).sample(sorted(test of jb_lab_31_34.json), 12); floor check = first 3 in this order",
+ "tasks": [
+  "court_clerks/task1",
+  "bookkeeping_accounting_and_auditing_clerks/task1",
+  "police_fire_and_ambulance_dispatchers/task1",
+  "training_and_development_specialists/task3",
+  "technical_writers/task1",
+  "computer_and_information_research_scientists/task1",
+  "social_science_research_assistants/task1",
+  "civil_engineers/task2",
+  "sales_representatives_wholesale_and_manufacturing_technical_and_scientific_products/task1",
+  "statisticians/task1",
+  "technical_writers/task3",
+  "civil_engineers/task1"
+ ]
+}

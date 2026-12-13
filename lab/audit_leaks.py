@@ -38,11 +38,13 @@ def scan(paths):
 
 
 def main():
-    trajs = list((H2 / "runs" / "lab" / "jb" / "dataset").glob("*/*/model_traj/*/*.jsonl"))
-    sessions = list((LAB / "results").rglob("*session*.json"))
+    runs = H2 / os.environ.get("HARNESS2_RUNS_DIR", "runs/lab")
+    res = Path(os.environ.get("LAB_RESULTS", LAB / "results"))
+    trajs = list((runs / "jb" / "dataset").glob("*/*/model_traj/*/*.jsonl"))
+    sessions = list(res.rglob("*session*.json"))
     hits = scan(trajs) + scan(sessions)
     out = {"n_trajectories": len(trajs), "n_sessions": len(sessions), "hits": hits}
-    (LAB / "results" / "leak_audit.json").write_text(json.dumps(out, indent=1))
+    (res / "leak_audit.json").write_text(json.dumps(out, indent=1))
     print(f"{len(trajs)} trajectories, {len(sessions)} improver sessions, {len(hits)} hits")
     for h in hits[:20]:
         print(f"  {h['match']}: {h['file']}\n    {h['context'][:300]}")

@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""Minimal GNU `timeout` for macOS: timeout [--kill-after=Ns] DURATION CMD [ARGS...].
+Exit 124 on timeout, like coreutils. Used by Harness²'s OpenCode runner."""
+import os, signal, subprocess, sys
+
+def secs(s):
+    s = s.strip()
+    mult = {"s": 1, "m": 60, "h": 3600}.get(s[-1], None)
+    return float(s[:-1]) * mult if mult else float(s)
+
+args = sys.argv[1:]
+kill_after = None
+while args and args[0].startswith("-"):
+    a = args.pop(0)
+    if a.startswith("--kill-after="):
+        kill_after = secs(a.split("=", 1)[1])
+    elif a in ("-k", "--kill-after"):
+        kill_after = secs(args.pop(0))
+dur = secs(args.pop(0))
+p = subprocess.Popen(args, start_new_session=True)
+try:
+    sys.exit(p.wait(timeout=dur))
+except subprocess.TimeoutExpired:
+    os.killpg(p.pid, signal.SIGTERM)
+    try:
+        p.wait(timeout=kill_after or 30)
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.wait()
+    sys.exit(124)

@@ -124,6 +124,10 @@ def main() -> None:
     ap.add_argument("--verifier", default="gold", choices=["gold"])
     ap.add_argument("--work", default=str(C.RESULTS / "rsi"))
     ap.add_argument("--skip-test", action="store_true")
+    ap.add_argument("--test-file", default="", help="JSON with a `tasks` list; default: full test split")
+    ap.add_argument("--no-gate", action="store_true",
+                    help="budget pilot: accept any valid edit without search-validation (use --val 0); "
+                         "the paired test comparison is then the only check")
     a = ap.parse_args()
 
     work = Path(a.work)
@@ -140,6 +144,11 @@ def main() -> None:
         S = json.loads(state_p.read_text())
     else:
         C.clean_copy(C.base_harness(), work / "h000")
+        if a.no_gate:
+            S = {"L": L, "V": [], "floor": None, "noise_sd": None, "cur": "h000", "cur_V": {},
+                 "last_L": {}, "step": 0, "accepted": 0, "history": [], "no_gate": True}
+            state_p.write_text(json.dumps(S, indent=1))
+    if not state_p.exists():
         r1 = C.evaluate("rsi", "base_V1", work / "h000", V, a.workers)
         r2 = C.evaluate("rsi", "base_V2", work / "h000", V, a.workers)
         diffs = _paired(r1["scores"], r2["scores"])
@@ -185,14 +194,14 @@ def main() -> None:
 
         hist = ["# Edit history (newest last)"] + [
             f"- step {h['step']}: {h['outcome']} (paired gain {h.get('gain')}, floor "
-            f"{round(S['floor'], 4)}). Edits: " + "; ".join(
+            f"{round(S['floor'], 4) if S.get('floor') is not None else 'n/a'}). Edits: " + "; ".join(
                 f"{e.get('id')} {e.get('type')}: {e.get('summary')}" for e in h.get("edits", []))
             for h in S["history"]]
         (sd / "edit_history.md").write_text("\n".join(hist))
         C.clean_copy(cur_dir, sd / "candidate")
         types = "\n".join(f"   - {k}: {v}" for k, v in EDIT_TYPES.items())
         try:
-            C.claude_session(CURATOR_PROMPT.format(budget=budget, types=types, step=step), sd,
+            C.improver_session(CURATOR_PROMPT.format(budget=budget, types=types, step=step), sd,
                              log=sd / "curator_session.json")
         except Exception as e:
             S["history"].append({"step": step, "outcome": f"curator failed: {e}", "edits": []})
@@ -211,6 +220,12 @@ def main() -> None:
         else:
             name = f"h{step:03d}"
             C.clean_copy(sd / "candidate", work / name)
+            if a.no_gate:
+                rec.update({"candidate": name, "outcome": "accepted (no gate)"})
+                S["cur"] = name
+                S["accepted"] += 1
+                res = None
+        if not (errs or not edits) and not a.no_gate:
             res = C.evaluate("rsi", f"gate_{name}", work / name, V, a.workers)
             diffs = _paired(S["cur_V"], res["scores"])
             gain = sum(diffs) / len(diffs) if diffs else None
@@ -239,8 +254,9 @@ def main() -> None:
 
     print(f"RSI final harness: {S['cur']} ({S['accepted']} accepted edits)", flush=True)
     if not a.skip_test:
-        res = C.evaluate("rsi", f"final_{S['cur']}_test", work / S["cur"], C.split("test"),
-                         a.workers)
+        tests = (json.loads(Path(a.test_file).read_text())["tasks"] if a.test_file
+                 else C.split("test"))
+        res = C.evaluate("rsi", f"final_{S['cur']}_test", work / S["cur"], tests, a.workers)
         (work / "test_scores.json").write_text(json.dumps(
             {"harness": S["cur"], "mean": res["mean"], "n_ok": res["n_ok"],
              "scores": res["scores"]}, indent=1))

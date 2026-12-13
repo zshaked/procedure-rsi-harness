@@ -27,11 +27,15 @@ from harness2 import config  # noqa: E402
 from harness2.benchmarks.jobbench import OC_BASE_HARNESS, JobBenchAdapter  # noqa: E402
 from harness2.core import runmark as RM  # noqa: E402
 from harness2.core import tree as HT  # noqa: E402
-from harness2.substrate.claudecode import CLAUDECODE_SURFACE as SURFACE  # noqa: E402
+from harness2.substrate.claudecode import CLAUDECODE_SURFACE  # noqa: E402
+from harness2.substrate.opencode import OPENCODE_SURFACE  # noqa: E402
+
+SUBSTRATE = os.environ.get("LAB_SUBSTRATE", "cc")  # cc: Claude Code; oc: OpenCode (OpenRouter pilot)
+SURFACE = OPENCODE_SURFACE if SUBSTRATE == "oc" else CLAUDECODE_SURFACE
 
 SPLIT = LAB / "jb_lab_31_34.json"
-RESULTS = LAB / "results"
-RESULTS.mkdir(exist_ok=True)
+RESULTS = Path(os.environ.get("LAB_RESULTS", LAB / "results"))
+RESULTS.mkdir(parents=True, exist_ok=True)
 LOG = RESULTS / "rollouts.jsonl"
 _LOCK = threading.Lock()
 IMPROVER = os.environ.get("LAB_IMPROVER_MODEL", config.IMPROVER_MODEL)
@@ -42,7 +46,8 @@ def split(name: str) -> list[str]:
 
 
 def adapter() -> JobBenchAdapter:
-    return JobBenchAdapter("cc", split_file=SPLIT, timeout=int(os.environ.get("LAB_TIMEOUT", 3600)))
+    return JobBenchAdapter(SUBSTRATE, split_file=SPLIT,
+                           timeout=int(os.environ.get("LAB_TIMEOUT", 3600)))
 
 
 def base_harness() -> Path:
@@ -64,6 +69,12 @@ def _traj_stats(ad: JobBenchAdapter, run_dir: Path) -> dict:
                 e = json.loads(ln)
             except json.JSONDecodeError:
                 continue
+            part = e.get("part") if isinstance(e.get("part"), dict) else {}
+            if e.get("type") == "step_finish" or part.get("type") == "step-finish":
+                turns += 1  # OpenCode: one model step
+                tk = part.get("tokens") or {}
+                tok_in += int(tk.get("input") or 0) + int((tk.get("cache") or {}).get("read") or 0)
+                tok_out += int(tk.get("output") or 0)
             if e.get("type") == "result":
                 turns += int(e.get("num_turns") or 0)
                 u = e.get("usage") or {}
@@ -118,6 +129,11 @@ def validate_dir(d: Path) -> list[str]:
     """Harness² framework rules for a candidate tree; [] means valid."""
     rejected: list[str] = []
     tree = HT.read_tree(SURFACE, d, rejected=rejected)
+    # harness.yaml is read-only metadata carried by clean_copy; allowed only if unchanged from base
+    base_meta = base_harness() / "harness.yaml"
+    rejected = [r for r in rejected if not (
+        str(r) == "harness.yaml" and base_meta.is_file() and (d / "harness.yaml").is_file()
+        and (d / "harness.yaml").read_bytes() == base_meta.read_bytes())]
     errs = [f"off-surface file: {r}" for r in rejected]
     try:
         HT.autotrigger(SURFACE, tree)
@@ -164,3 +180,37 @@ def claude_session(prompt: str, cwd: Path, *, log: Path, model: str = IMPROVER,
                              "turns": d.get("num_turns"), "notional_usd": d.get("total_cost_usd"),
                              "out_tokens": u.get("output_tokens")}) + "\n")
     return str(d.get("result") or "")
+
+
+def opencode_session(prompt: str, cwd: Path, *, log: Path, timeout: int = 2400) -> str:
+    """One agentic improver session in OpenCode on the pilot's agent model (via the proxy)."""
+    oc = config.OPENCODE_DIR / "packages" / "opencode"
+    cmd = ["timeout", "--kill-after=30s", str(timeout), str(config.BUN), "run", "--cwd", str(oc),
+           "--conditions=browser", "src/index.ts", "run", prompt, "--dir", str(cwd),
+           "--model", config.IMPROVER_MODEL, "--format", "json"]
+    env = {**os.environ, "PATH": f"{LAB / 'bin'}:{os.environ.get('PATH', '')}",
+           "OPENCODE_PERMISSION": json.dumps({"external_directory": {"*": "deny"}})}
+    p = subprocess.run(cmd, text=True, capture_output=True, cwd=oc, env=env)
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text(p.stdout + "\n--- stderr ---\n" + p.stderr[-4000:])
+    texts = []
+    for ln in p.stdout.splitlines():
+        try:
+            e = json.loads(ln)
+        except json.JSONDecodeError:
+            continue
+        part = e.get("part") if isinstance(e.get("part"), dict) else {}
+        if part.get("type") == "text" and part.get("text"):
+            texts.append(part["text"])
+    if p.returncode != 0 and not texts:
+        raise RuntimeError(f"improver session failed rc={p.returncode}: {p.stderr[-300:]}")
+    with _LOCK, (RESULTS / "improver_calls.jsonl").open("a") as fh:
+        fh.write(json.dumps({"t": time.time(), "cwd": str(cwd), "model": config.IMPROVER_MODEL,
+                             "rc": p.returncode}) + "\n")
+    return texts[-1] if texts else ""
+
+
+def improver_session(prompt: str, cwd: Path, *, log: Path, timeout: int = 2400) -> str:
+    if os.environ.get("LAB_IMPROVER") == "opencode":
+        return opencode_session(prompt, cwd, log=log, timeout=timeout)
+    return claude_session(prompt, cwd, log=log, timeout=timeout)
