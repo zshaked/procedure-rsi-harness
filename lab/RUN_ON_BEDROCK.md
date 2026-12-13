@@ -151,6 +151,23 @@ With open weights and GPUs, two directions dropped in the pilot come back:
 
 These get their own notebooks once Phase 1 shows which gains are measurable.
 
+## Getting results back (no GitHub push needed)
+
+Raw results never leave the work machine. Run the analysis there (`noise.py`, `paired.py`,
+`audit_leaks.py`), then make one small sanitized export:
+
+```bash
+$PY audit_leaks.py
+$PY export_results.py            # -> $LAB_RESULTS/lab_export_<run>_<date>.tar.gz (tens of KB)
+$PY export_results.py --check $LAB_RESULTS/lab_export_*.tar.gz     # optional: list and re-scan
+```
+
+The export holds scores, turns and tokens, re-judge pass/fail vectors, noise and paired
+summaries, leak-audit counts, and the curator's harness edits. It holds no deliverables,
+trajectories, judge reasoning, rubric text, URLs, hostnames or absolute paths. A built-in leak
+scan refuses to write it if any of those slip in. Move the file by any channel your company
+allows (for example a personal cloud drive or email to yourself), then analyse it here.
+
 ## What not to commit
 
 `lab/results*/` (git-ignored): trajectories, deliverables and judge verdicts that quote
