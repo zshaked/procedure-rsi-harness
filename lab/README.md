@@ -60,8 +60,12 @@ check from a different family is planned before any claim leaves the lab.
 | `bin/timeout` | Minimal GNU-style `timeout` wrapper for macOS used by Harness²'s OpenCode runner |
 | `jb_subset12.json` | Fixed 12-task pilot test subset (first 3 = floor check) |
 | `cc_judge_shim.py` | Local OpenAI-compatible `/v1/chat/completions` that runs each judge call through Claude Code (earlier route) |
-| `audit_leaks.py` | Flags any trajectory or improver session that touched rubrics or benchmark data |
-| `analyze.py` | Per-task paired differences between arms with bootstrap 95% CIs → `$LAB_RESULTS/summary.json` |
+| `audit_leaks.py` | Fail-closed scanner flagging rubric/dataset access (masks strictly verified benign `.venv` runtime echoes) |
+| `analyze.py` | Per-task paired differences with bootstrap 95% CIs (`--rsi-dir`, optional `--rejudge-judge` averaging) → `$LAB_RESULTS/summary.json` |
+| `canary_guard.py` | Pre-rollout Judge-Hacking Canary Guard blocking sycophancy/compliance boilerplate, verbosity padding, and leakage on `c1–c7` trees |
+| `adaptive_plan.py` | Noise-aware EB-Neyman + DAPO + optimal $(r_i, j_i)$ evaluation planner integrating `rejudge.jsonl` and `rollouts.jsonl` |
+| `pruner.py` | Online Conformal Best-of-$N$ trajectory pruner over structural OpenCode JSONL telemetry (`--replay` supported) |
+| `diffusion_proposer.py` | Discrete-diffusion multi-surface edit planner over `c1–c7` surfaces with affinity coupling and `canary_guard` screening |
 | `RUN_ON_BEDROCK.md` | Runbook for company endpoints (Bedrock, OpenAI-compatible, SageMaker): phases, screen, job queue |
 | `screen.py` | Viability screen: 16 candidate harnesses (trace-fed, score-fed, expert, controls), frozen predictions, paired gains, heterogeneity, kill criteria → `screen/report.md` |
 | `candidates/pilot_e1_1.md` | The rule the OpenRouter pilot accepted, replayed as a screen candidate |

@@ -1,20 +1,24 @@
 """Collect every arm's per-task test scores and compare them paired, task by task.
 
 Sources (all on the frozen 34-task test split):
-  base     plain agent: the unedited shell harness (results/base/base_test_r1.json, via run_base.py)
-  base_rerun  a second base pass (base_test_r2.json): base vs base_rerun is the noise floor
-  h2_k1    Harness² k=1 parallel (judged.json), only if it was run
-  mh       Meta-Harness final candidate (results/meta_harness/test_scores.json)
-  rsi      arm 1 final harness (results/rsi/test_scores.json)
+  base        plain agent: the unedited shell harness (results/base/<base-tag>.json)
+  base_rerun  a second base pass (<base-tag[:-1]>2.json): base vs base_rerun is the noise floor
+  h2_k1       Harness² k=1 parallel (judged.json), only if it was run
+  mh          Meta-Harness final candidate (results/meta_harness/test_scores.json)
+  rsi         arm 1 final harness (results/<rsi-dir>/test_scores.json)
+
+Optionally averages repeated judgements per run from `$LAB_RESULTS/rejudge.jsonl` via
+`--rejudge-judge <name>` to slash judge variance (optimal j* multi-rejudging).
 Scores are JobBench's weighted rubric score x100. CIs: paired bootstrap over tasks (10,000).
 Rollouts flagged by audit_leaks.py are excluded.
 
-    python lab/analyze.py [--ns jb-cc-agg1]
+    python lab/analyze.py [--base-tag or_base12] [--rsi-dir rsi_pilot] [--rejudge-judge deepseek-v4-1-flash]
 """
 import argparse
 import json
 import os
 import random
+from collections import defaultdict
 from pathlib import Path
 
 LAB = Path(__file__).resolve().parent
@@ -40,6 +44,20 @@ def _test(p: Path) -> dict:
     return {t: 100 * s for t, s in json.loads(p.read_text())["scores"].items() if s is not None}
 
 
+def _rejudge_means(res_dir: Path, judge_name: str, tags: set[str]) -> dict[str, float]:
+    """Average all rejudge replicates per task for matching (tags, judge_name)."""
+    p = res_dir / "rejudge.jsonl"
+    if not judge_name or not p.is_file():
+        return {}
+    by_task: dict[str, list[float]] = defaultdict(list)
+    for ln in p.read_text().splitlines():
+        if not ln.strip():
+            continue
+        r = json.loads(ln)
+        if r.get("judge") == judge_name and r.get("tag") in tags and r.get("score") is not None:
+            by_task[str(r["task"])].append(100.0 * float(r["score"]))
+    return {t: sum(vs) / len(vs) for t, vs in by_task.items() if vs}
+
 
 def boot(diffs, n=10_000, seed=0):
     rng = random.Random(seed)
@@ -51,6 +69,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ns", default="jb-cc-agg1", help="Harness² namespace, if one was run")
     ap.add_argument("--base-tag", default="base_test_r1")
+    ap.add_argument("--rsi-dir", default="rsi", help="RSI results subdirectory under $LAB_RESULTS (e.g. rsi_pilot)")
+    ap.add_argument("--rejudge-judge", default="", help="Optional judge name in rejudge.jsonl to average reps per task")
     a = ap.parse_args()
     test = json.loads((LAB / "jb_lab_31_34.json").read_text())["test"]
     flagged = set()
@@ -64,11 +84,25 @@ def main():
         if a.base_tag.endswith("1") else {},
         "h2_k1": _rows(H2RUNS / a.ns / "judged.json", False),
         "mh": _test(RES / "meta_harness" / "test_scores.json"),
-        "rsi": _test(RES / "rsi" / "test_scores.json"),
+        "rsi": _test(RES / a.rsi_dir / "test_scores.json"),
     }
+    rejudge_used = {}
+    if a.rejudge_judge:
+        base_tags = {a.base_tag, "or_floor3", "or_base12b"} if a.base_tag == "or_base12" else {a.base_tag}
+        rj_base = _rejudge_means(RES, a.rejudge_judge, base_tags)
+        if rj_base and arms["base"]:
+            arms["base"].update({t: v for t, v in rj_base.items() if t in arms["base"]})
+            rejudge_used["base"] = len(rj_base)
     arms = {k: {t: v for t, v in d.items() if t in test and t not in flagged}
             for k, d in arms.items() if d}
-    out = {"n_test": len(test), "excluded_by_audit": sorted(flagged), "arms": {}, "paired": {}}
+    out = {
+        "n_test": len(test),
+        "excluded_by_audit": sorted(flagged),
+        "rejudge_judge": a.rejudge_judge or None,
+        "rejudge_tasks_averaged": rejudge_used,
+        "arms": {},
+        "paired": {},
+    }
     for k, d in arms.items():
         out["arms"][k] = {"n": len(d), "mean": round(sum(d.values()) / len(d), 2) if d else None}
     names = list(arms)
@@ -79,11 +113,14 @@ def main():
                 continue
             diffs = [arms[y][t] - arms[x][t] for t in common]
             lo, hi = boot(diffs)
-            out["paired"][f"{y} - {x}"] = {"n": len(common),
-                                           "mean_diff": round(sum(diffs) / len(diffs), 2),
-                                           "ci95": [round(lo, 2), round(hi, 2)],
-                                           "wins": sum(d > 0 for d in diffs),
-                                           "losses": sum(d < 0 for d in diffs)}
+            out["paired"][f"{y} - {x}"] = {
+                "n": len(common),
+                "mean_diff": round(sum(diffs) / len(diffs), 2),
+                "ci95": [round(lo, 2), round(hi, 2)],
+                "wins": sum(d > 0 for d in diffs),
+                "losses": sum(d < 0 for d in diffs),
+                "ties": sum(d == 0 for d in diffs),
+            }
     (RES / "summary.json").write_text(json.dumps(out, indent=1))
     print(json.dumps(out, indent=1))
 
