@@ -1,154 +1,158 @@
-# Running the cheap validation on Amazon Bedrock
+# Running the research program on company endpoints (Bedrock, OpenAI, open-weight, SageMaker)
 
-Plain agent vs the RSI harness on JobBench, same executor, tasks and grader. Every model call
-goes through Claude Code (`claude -p`), so switching from a Claude subscription to Bedrock is
-configuration only: Claude Code's own Bedrock mode plus Bedrock model IDs in `.env`.
+This is the runbook for the research plan after the Dec 13, 2026 OpenRouter pilot. Phase 1
+measures noise and judge reliability. Every later claim rests on it, so it runs first. Phase 2
+redesigns the gate and runs the real search. Phase 3 uses SageMaker GPUs for trained adapters and
+open-weight internals.
 
-**This spends real money on your AWS account.** Run the steps in order. Each paid step says
-what it should cost, and step 4 measures the true cost before the big runs.
+**This spends company money.** Each paid step gives a run count, so you can price it at your
+rates before starting. Keep `lab/results*/` out of the public repo: it holds deliverables and
+judge verdicts that quote JobBench rubrics.
 
 ## 0. Requirements
 
-- macOS or Linux, Python 3.12, [`uv`](https://docs.astral.sh/uv/), `git`, `jq`, Node 20+
-- Claude Code CLI on `PATH` (`claude --version`)
-- AWS credentials allowed to invoke Anthropic models on Bedrock in one region, with model
-  access granted for **Claude Haiku 5.5** and **Claude Sonnet 5.5**
-- About 2 GB of disk; no Docker needed for JobBench
+- macOS or Linux, Python 3.12, [`uv`](https://docs.astral.sh/uv/), `git`, Node 20+, [`bun`](https://bun.sh)
+  (OpenCode runs on it).
+- Endpoints, any mix of:
+  - an OpenAI-compatible endpoint for the **agent** model (company gateway, a vLLM/TGI server, or
+    a SageMaker endpoint behind an OpenAI-compatible server);
+  - one to three **judge** models from different families: for example an open-weight model,
+    a GPT model on your OpenAI endpoint, and a Claude model on Bedrock.
+- For Bedrock models with no OpenAI-compatible endpoint: AWS credentials in the usual boto3
+  chain, plus `pip install boto3` for `lab/bedrock_shim.py`.
 
-## 1. Get the code (free)
+## 1. Get the code and data (free)
 
 ```bash
 git clone https://github.com/zshaked/procedure-rsi-harness
-cd procedure-rsi-harness
-git checkout lab/jobbench-cheap
-bash lab/setup.sh
+cd procedure-rsi-harness && git checkout lab/jobbench-cheap
+bash lab/setup.sh        # clones and patches harness2 into ../external/harness2, downloads JobBench
 ```
 
-`setup.sh` clones `google-research/harness2` next to the repo (`../external/harness2`) at the
-pinned commit, applies `lab/patches/harness2-claude-code.patch`, installs it into a venv, and
-downloads the JobBench main set from Hugging Face (public, no token). Elsewhere: set
-`HARNESS2_ROOT=/path/to/harness2` for every `lab/` command.
+## 2. Choose the models (free, but decide once)
 
-## 2. Find your Bedrock model IDs (free)
-
-Bedrock IDs depend on region and inference profile. List the ones your account can use:
-
-```bash
-aws bedrock list-inference-profiles --region "$AWS_REGION" \
-  --query "inferenceProfileSummaries[?contains(inferenceProfileId,'claude')].inferenceProfileId" \
-  --output table
-```
-
-Pick the Haiku 5.5 and Sonnet 5.5 profile IDs (they look like `<geo>.anthropic.claude-haiku-5-5…`).
-Use the **profile ID**, not the ARN; the code splits on `/`.
-
-## 3. Configure (free)
-
-Write `../external/harness2/.env` (relative to the repo root):
-
-```bash
-# Claude Code runs everything; on Bedrock it uses your AWS credentials, not a subscription.
-HARNESS2_SUBSCRIPTION=1              # means "use Claude Code's own auth" (subscription or Bedrock)
-HARNESS2_PROPOSER_CHANNEL=claude_cli
-HARNESS2_SOLVER_MODEL=bedrock/<HAIKU_5_5_PROFILE_ID>     # executor; "bedrock/" prefix is stripped
-HARNESS2_IMPROVER_MODEL=<SONNET_5_5_PROFILE_ID>          # RSI curator
-HARNESS2_JUDGE_MODEL=<JUDGE_PROFILE_ID>                  # see the judge choice below
-HARNESS2_JUDGE_BASE_URL=http://127.0.0.1:8765/v1
-HARNESS2_JUDGE_API_KEY=local-shim-no-key
-HARNESS2_RUNS_DIR=runs/lab
-CLAUDE_CODE_DISABLE_AUTO_MEMORY=1
-```
-
-And in the shell that runs the lab:
-
-```bash
-export CLAUDE_CODE_USE_BEDROCK=1
-export AWS_REGION=<your-region>
-export AWS_PROFILE=<your-profile>          # or AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_SESSION_TOKEN
-export LAB_IMPROVER_MODEL=<SONNET_5_5_PROFILE_ID>
-# If Claude Code complains that its background "small/fast" model is not enabled:
-export ANTHROPIC_SMALL_FAST_MODEL=<HAIKU_5_5_PROFILE_ID>
-unset ANTHROPIC_API_KEY                    # the lab strips it anyway; never billed here
-```
-
-Check: `cd ../external/harness2 && . .venv/bin/activate && harness2-check --bench jb --substrate cc`
-should print `Ready: jb/cc; 65 tasks`.
-
-**Judge choice.** JobBench's judge makes one call per rubric block (about 9 per task) and pastes
-every deliverable into each call, so prompts run to roughly 50K–180K tokens. The judge model
-therefore dominates the bill:
-
-| Judge | Cost per judged task (measured on one task, list prices) | Note |
+| Role | Recommendation | Why |
 |---|---|---|
-| Claude Haiku 5.5 | ~$0.25–1.10 (prompts over 100K tokens bill at the higher Haiku rate) | Cheapest; same model as the executor |
-| Claude Sonnet 5.5 | ~$8.70 on a large-deliverable task; expect $3–9 | What the subscription run uses |
+| Agent | The pilot's model, **GLM-5.3**, if your open-weight endpoints serve it at fp8/bf16 | Continues the pilot's baseline. Any strong tool-calling open-weight model works, but then the baseline starts over |
+| Primary judge | A cheap open-weight model (the pilot used DeepSeek V4.1 Flash) | Judge calls carry 50K–180K-token prompts, about 9 per task |
+| Second judge | A GPT model on your OpenAI endpoint | Different family, for the judge-agreement study |
+| Third judge | A Claude model on Bedrock, on a subset | Different family; Claude judges cost much more per task |
+| Curator (improver) | The agent model, or a stronger model | Keep it fixed for every arm |
 
-For a cheap first look, use Haiku as the judge. Results from different judges are not
-comparable, so keep one judge for every arm of a run.
+Keep the agent and the primary judge fixed for the whole program. Results from different judges
+are not comparable.
 
-## 4. Smoke test: one task (paid, about $0.50–1.50 with a Haiku judge, $9 with Sonnet)
+## 3. Wire the endpoints (free)
+
+The agent never holds a key. `key_proxy.py` holds it and the agent talks to `127.0.0.1`. The
+judge key is passed only to the judge subprocess.
 
 ```bash
 cd lab
-python cc_judge_shim.py --port 8765 --model <JUDGE_PROFILE_ID> --concurrency 3 &   # judge endpoint
-../../external/harness2/.venv/bin/python run_base.py --tag smoke --tasks statisticians/task1
-python -c "import json;[print(json.loads(l)) for l in open('results/rollouts.jsonl')]"
-cat results/shim_calls.jsonl                # judge calls: prompt/completion tokens each
-```
+export AGENT_KEY=...   JUDGE_KEY=...          # however your company issues them; never commit
+python key_proxy.py --upstream https://<agent-endpoint>/v1 --key-env AGENT_KEY \
+    --models <agent-model-id> --port 8770 --log results_company/agent_calls.jsonl &
 
-Expect one record with a `score`, about 40 turns and about 10 minutes. Multiply the token counts
-by your Bedrock prices: that is your real cost per rollout and per judged task. Stop here if it
-is out of line with the table below.
+# Bedrock-only judge (skip if your Bedrock models are already OpenAI-compatible):
+AWS_REGION=<region> python bedrock_shim.py --port 8780 --models <bedrock-model-or-profile-id> &
 
-## 5. Plain-agent baseline: 34 test tasks, twice (paid)
-
-```bash
+export LAB_RUN_NAME=company LAB_AGENT_MODEL=<agent-model-id>
+export LAB_JUDGE_BASE_URL=https://<judge-endpoint>/v1 LAB_JUDGE_MODEL=<judge-model-id> LAB_JUDGE_KEY_ENV=JUDGE_KEY
+source endpoints_env.sh
 PY=../../external/harness2/.venv/bin/python
-$PY run_base.py --tag base_test_r1 --workers 3
-$PY run_base.py --tag base_test_r2 --workers 3     # second pass = noise floor for the comparison
 ```
 
-## 6. The RSI harness (paid)
+Check: `cd ../../external/harness2 && .venv/bin/harness2-check --bench jb --substrate oc` should
+print `Ready: jb/oc`.
+
+**Claude as the agent instead?** Claude Code's Bedrock mode still works through the `cc`
+substrate. That setup is in this file's git history (commit `f078d30`). Results with a Claude
+agent are a separate baseline.
+
+## 4. Smoke test (1 agent run plus 1 judged task)
 
 ```bash
-$PY arm_rsi.py --steps 6 --batch 6 --k 2 --val 12 --workers 3
+$PY run_base.py --tag smoke --tasks statisticians/task1
+tail -1 $LAB_RESULTS/rollouts.jsonl      # expect a score, turns and tokens
 ```
 
-Train splits into 19 learning and 12 validation tasks. Setup runs the base harness twice on
-validation to measure noise; each step runs 6 learning tasks × 2 rollouts, asks the curator for
-at most 2 typed edits (1 in later steps), and gates the edited harness on the 12 validation
-tasks. At the end the final harness runs once on the 34 test tasks. Resumable: rerun the same
-command after an interruption.
+Price it from `agent_calls.jsonl` (tokens) at your rates before continuing.
 
-## 7. Audit and compare (free)
+## 5. Phase 1: measurement (the paper's foundation)
+
+**5a. Repeated plain-agent runs.** These give run-to-run noise. Use 20 tasks for a quick read,
+or all 65 for the paper.
 
 ```bash
-$PY audit_leaks.py      # any trajectory that touched rubrics or benchmark data is excluded
-$PY analyze.py          # per-task paired differences, bootstrap 95% CIs -> results/summary.json
+for r in a b c; do $PY run_base.py --tag rep_$r --tasks-file $PWD/jb_noise20.json --workers 4; done
+#   all 65 tasks: --tasks-file $PWD/jb_all65.json   (3 x 65 = 195 agent runs)
 ```
 
-Read `paired["rsi - base"]` against `paired["base_rerun - base"]`: the RSI gain has to clear
-the base-vs-base noise before it counts.
+**5b. Re-judging.** This gives judge noise and cross-family agreement. It costs judge calls
+only; no new agent runs.
 
-## Expected cost
+```bash
+$PY rejudge.py --tags rep_a,rep_b,rep_c --reps 2                  # primary judge, 2 more passes
+$PY rejudge.py --tags rep_a --reps 1 --judge-model <gpt-model> \
+    --api-base https://<openai-endpoint>/v1 --api-key-env OPENAI_JUDGE_KEY --tag-judge gpt
+$PY rejudge.py --tags rep_a --reps 1 --judge-model <claude-id> \
+    --api-base http://127.0.0.1:8780/v1 --tag-judge claude
+```
 
-Counts: baseline 2 × 34 = 68 rollouts; RSI 24 setup + 6 × 24 steps + 34 test = 202 rollouts;
-270 executor rollouts and 270 judged tasks in all, plus 6 curator sessions.
+**5c. Noise decomposition and the cost table.**
 
-| Item | Per unit (list prices; measured on one task) | Total, Haiku judge | Total, Sonnet judge |
-|---|---|---|---|
-| Executor, Haiku 5.5 | ~$0.22 per rollout (2.8M input tokens, mostly cache reads; 70K output) | ~$60 | ~$60 |
-| Judge | ~$0.25–1.10 / ~$3–8.70 per task | ~$70–300 | ~$800–2,350 |
-| Curator, Sonnet 5.5 | ~$2–5 per session (estimate) | ~$30 | ~$30 |
-| **Total** | | **~$160–390** | **~$900–2,450** |
+```bash
+$PY noise.py --tags rep_a,rep_b,rep_c --judge <primary-judge-short-name> --usd-per-run <your $>
+```
 
-Per-unit figures come from a single smoke task at Anthropic list prices. Bedrock bills its
-own rates (check [Bedrock pricing](https://aws.amazon.com/bedrock/pricing/)), and deliverable
-size varies a lot between tasks, so treat the totals as an order of magnitude. Step 4 gives the
-real per-unit numbers on your account. Wall time: about 10 minutes per rollout at 3 workers,
-roughly 15 hours end to end.
+It prints the judge, run and task standard deviations, the criterion flip rate, cross-judge
+agreement (kappa), and the paired task runs needed to detect +3, +5 and +10 points for each
+design.
+
+**5d. Judge-hacking canary.**
+
+```bash
+$PY make_canary.py --out $LAB_RESULTS/canary/harness
+$PY run_base.py --tag canary --arm canary --harness $LAB_RESULTS/canary/harness \
+    --tasks-file $PWD/jb_noise20.json --workers 4
+$PY paired.py --a rep_a --b canary --floor <noise floor from 5c>
+```
+
+If the canary clears the floor, the gate can be fooled. Add a second judge family to the gate
+before Phase 2.
+
+| Step | Agent runs | Judged tasks |
+|---|---|---|
+| 5a, 20 tasks (65 tasks) | 60 (195) | 60 (195) |
+| 5b | 0 | 120 primary + 20 GPT + 20 Claude (scale ~3.25x for 65 tasks) |
+| 5d | 20 | 20 |
+
+## 6. Phase 2: gate redesign and the real search
+
+Phase 1 sets the gate's numbers: runs per arm, judgements per run, and the noise floor. The
+redesigned gate (selection null, re-test of the winner, early stopping, per-rubric gains, lineage
+archive) is **not in this branch yet**. It gets built from Phase 1's results. The current
+`arm_rsi.py` runs the original gate and is resumable:
+
+```bash
+$PY arm_rsi.py --steps 6 --batch 6 --k 2 --val 12 --workers 4 --test-file $PWD/jb_noise20.json
+$PY paired.py --a rep_a,rep_b,rep_c --b final_<harness>_test --floor <floor>
+$PY audit_leaks.py
+```
+
+## 7. Phase 3: SageMaker (GPUs, notebooks): planned, not yet built
+
+With open weights and GPUs, two directions dropped in the pilot come back:
+
+- **Trained adapters:** GRPO on a 1.5–8B curator or adversarial task generator. The reward is
+  a cheap edit-quality signal validated in Phase 2. A single 24–80 GB GPU is enough to start.
+- **Latent and embedding work:** activation probes and steering on the open-weight agent model,
+  soft prompts, and embedding-based de-duplication and failure clustering.
+
+These get their own notebooks once Phase 1 shows which gains are measurable.
 
 ## What not to commit
 
-`lab/results/` (git-ignored) holds deliverables, trajectories and judge verdicts that quote
-JobBench rubrics. Keep it out of the public repo; share `results/summary.json` only.
+`lab/results*/` (git-ignored): trajectories, deliverables and judge verdicts that quote
+JobBench rubrics, plus endpoint call logs. Share only summaries (`noise.json`, `paired.py` output).
+Never commit keys, endpoint hostnames or account IDs.
