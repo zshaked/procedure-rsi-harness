@@ -1,5 +1,7 @@
 # Research streams: what to borrow from diffusion, world models and other fields
 
+> **2026-12-14: `DIRECTION.md` supersedes this file where they conflict.** Directions and their tests are tracked in `STREAM_REGISTRY.md`. The GPU / open-weights phase is now in scope.
+
 _Working document, 2026-12-05. It records what the project has found, what the literature already covers, and
 every stream worth exploring. No stream below has been run on a real agent benchmark. Quoted results come either
 from our own pilot (a synthetic environment) or from published papers._

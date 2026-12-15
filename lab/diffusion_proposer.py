@@ -1,5 +1,8 @@
 """Discrete-Diffusion Multi-Surface Edit Planner over Harness²'s c1–c7 tree.
 
+Classification (DIRECTION.md): GEPA-family baseline. No noise process or learned denoiser is involved;
+the "diffusion" name describes the sampling of which files to edit. See STREAM_REGISTRY.md A3 for the real version.
+
 Replaces single-file greedy proposals with affinity-guided coupled-surface mask-and-denoise
 briefs spanning Harness²'s 7 surfaces (system_prompt, guardrails, memory, tool_guidance,
 skills, subagents, scripts), gated by `lab/canary_guard.py` before any rollout spend.

@@ -1,5 +1,7 @@
 # lab/ — cheap validation on JobBench: plain agent vs the RSI harness
 
+> **2026-12-14: `DIRECTION.md` supersedes this file where they conflict.** Directions and their tests are tracked in `STREAM_REGISTRY.md`. The GPU / open-weights phase is now in scope.
+
 The question this answers first, before any full-cost run: on a public agent benchmark, does
 the verifier-gated loop in `DESIGN.md` beat a plain agent with the same model, tasks and grader?
 If it does, Harness² and Meta-Harness come back as rivals for the paper. Plan of record:

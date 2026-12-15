@@ -1,6 +1,6 @@
 # procedure-rsi-harness
 
-Design, pre-registered pilot, and measurement scaffold for learning an unwritten operations procedure from historical cases plus a small budget of operator answers. The starting hypothesis was a self-improving harness for Agentic Operating Procedures (AOPs) — procedures expressed as DAGs, executed by a fixed LangGraph engine, evolved under a learned verifier. The pilot did not support it and the loop is parked. **Read `STATUS.md` first.**
+Design, pre-registered pilot, and measurement scaffold for learning an unwritten operations procedure from historical cases plus a small budget of operator answers. The starting hypothesis was a self-improving harness for Agentic Operating Procedures (AOPs) — procedures expressed as DAGs, executed by a fixed LangGraph engine, evolved under a learned verifier. The pilot did not support it and the loop is parked. **Read `DIRECTION.md` first** (2026-12-14), then `STREAM_REGISTRY.md`.
 
 ## Start here (2026-12-07)
 

@@ -1,5 +1,7 @@
 # Handoff: where the project stands and what to do next (2026-12-07)
 
+> **2026-12-14: `DIRECTION.md` supersedes this file where they conflict.** Directions and their tests are tracked in `STREAM_REGISTRY.md`. The GPU / open-weights phase is now in scope.
+
 For any agent or person picking this work up. It replaces the "For a coding agent" note in `README.md`.
 
 ## 1. The project in five lines
@@ -15,10 +17,11 @@ For any agent or person picking this work up. It replaces the "For a coding agen
 
 ## 2. Read in this order
 
-1. This file.
-2. `RESEARCH_STREAMS.md`, sections 1 and 6 (the short version and the order).
-3. `RETRO.md` (one entry per trial: bet, bar, result, why, decision).
-4. The pre-registration of the task you take (`pilot/PREREG_v10.md` for the first one).
+1. `DIRECTION.md` and `STREAM_REGISTRY.md`.
+2. This file.
+3. `RESEARCH_STREAMS.md`, sections 1 and 6 (the short version and the order).
+4. `RETRO.md` (one entry per trial: bet, bar, result, why, decision).
+5. The pre-registration of the task you take (`pilot/PREREG_X1_draft.md` for the flagship; `pilot/PREREG_v10.md` is free and can run alongside).
 
 `STATUS.md` and `README.md` describe the project as of 2026-11-20 and are still accurate about what was withdrawn
 and parked. They do not cover v5 to v9, the benchmark kit or the streams.

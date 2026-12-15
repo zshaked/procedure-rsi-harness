@@ -1,5 +1,7 @@
 # Status — plain version (2026-11-20)
 
+> **2026-12-14: `DIRECTION.md` supersedes this file where they conflict.** Directions and their tests are tracked in `STREAM_REGISTRY.md`. The GPU / open-weights phase is now in scope.
+
 One page. Read this before anything else in the repo.
 
 ## What this repo set out to test
