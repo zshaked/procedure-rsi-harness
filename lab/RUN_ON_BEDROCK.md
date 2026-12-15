@@ -140,12 +140,15 @@ $PY screen.py all --workers 4      # resumable: rerun the same command after any
 cat $LAB_RESULTS/screen/report.md
 ```
 
-Defaults: 3 baseline runs, 6 learning tasks x 2 rollouts, 16 candidates (6 trace-fed, 4
-score-fed, 2 expert, neutral, canary, placebo, the pilot's rule), 2 runs per candidate, 2 extra
-judgements per run, top 3 re-tested with 2 fresh runs each. That is ~500 agent runs, 13
-improver sessions and ~1,000 extra judge passes (each ~9 judge calls). Reuse plain-agent runs you already have on
-`jb_subset12.json` with `--base-tags <tag>[,<tag>]`. Predictions are hashed and frozen in
-`screen/state.json` before any candidate is evaluated; do not edit `screen/predictions.json`.
+Defaults: 3 baseline runs, 6 learning tasks x 2 rollouts, 18 candidates (6 trace-fed, 4
+score-fed, 2 expert, 2 sound executable-auditor harnesses `exec_audit` and `exec_anti_thrash`,
+plus neutral, canary, placebo, and the pilot's rule), 2 runs per candidate, 1–2 extra
+judgements per run (use `--judge-reps 1` when Phase 1 shows `run_sd >> judge_sd`), top 3
+re-tested with 2 fresh runs each. That is ~516 agent runs (reusing Phase 1 baselines via
+`--base-tags rep_a,rep_b,rep_c`), 13 improver sessions, and ~540–1,080 extra judge passes.
+Reuse plain-agent runs you already have on `jb_subset12.json` with `--base-tags <tag>[,<tag>]`.
+Predictions are hashed and frozen in `screen/state.json` before any candidate is evaluated; do
+not edit `screen/predictions.json`.
 
 The report's verdict lines are the kill criteria: **no dial detected** (stop or change the edit
 space), **evaluator bottleneck** (winners shrink on re-test: invest in evaluation), **proposer
@@ -186,16 +189,29 @@ $PY paired.py --a rep_a,rep_b,rep_c --b final_<harness>_test --floor <floor>
 $PY audit_leaks.py
 ```
 
-## 7. Phase 3: SageMaker (GPUs, notebooks): planned, not yet built
+## 7. Phase 3: SageMaker (GPUs, notebooks) — Breaking the Frozen-Weight & Meta-Overfitting Walls
 
-With open weights and GPUs, two directions dropped in the pilot come back:
+Both local 9-arm real-LLM scaling (`gemma3:4b` vs. `qwen3:14b`) and cross-benchmark tests show why
+pure prose-level RSI-on-RSI plateaus: (i) mutating free-text meta-prompts over 2–3 domains
+overfits to narrow rules, (ii) unsound code hooks cause false-negative poisoning, and (iii) frozen
+foundation weights impose a hard Pool Oracle generator ceiling. Phase 3 on SageMaker targets the
+three levers that actually break through:
 
-- **Trained adapters:** GRPO on a 1.5–8B curator or adversarial task generator. The reward is
-  a cheap edit-quality signal validated in Phase 2. A single 24–80 GB GPU is enough to start.
-- **Latent and embedding work:** activation probes and steering on the open-weight agent model,
-  soft prompts, and embedding-based de-duplication and failure clustering.
+- **1. Trained LM Trajectory World Model + Uncertainty-Calibrated Multi-Edit Search:** Train a
+  small open-weight LM (e.g., 3B–8B LoRA on logged trajectories) to predict multi-step trajectory
+  phase transitions + pass probability + epistemic uncertainty (ensemble / MC dropout). Use Lower
+  Confidence Bound (LCB) multi-edit screening to surpass single-edit scalar surrogates
+  (HarnessWorld) on AppWorld / JobBench.
+- **2. Self-HPO Weight Consolidation (H-Step Harness → P-Step Weights):** Distill verified
+  multi-attempt sound-harness wins (and run GRPO/RLVR or fast-weight TTT) back into open-weight
+  student checkpoints so *generator support itself expands* instead of saturating at the frozen
+  Pool Oracle ceiling.
+- **3. Verifiable Level-2 RSI (Sound Verifier Synthesis, NOT Prose Meta-Prompting):** Restrict
+  Level-2 RSI to synthesizing *executable invariant checks* that must pass a **0% false-negative
+  soundness gate** on verified passing trajectories across multiple domains before promotion.
 
-These get their own notebooks once Phase 1 shows which gains are measurable.
+See `lab/WORK_MAC_HANDOFF.md` for Zach's current reference checklist, approval commands, and
+experiment prioritization.
 
 ## Getting results back (no GitHub push needed)
 

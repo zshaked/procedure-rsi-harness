@@ -69,7 +69,7 @@ check from a different family is planned before any claim leaves the lab.
 | `deliverable_auditor.py` | Zero-LLM pure-stdlib pre-submission auditor for Harness² `scripts/` (`.xlsx`/`.docx`/`.csv`/`.md`/`.py`/`.json` defects + canary check) |
 | `thrashing_breaker.py` | Live OpenCode thrashing circuit-breaker detecting bash stagnation, latent stall, and token-burn divergence (`--replay` supported) |
 | `selective_rejudge.py` | Conformal selective criterion-level rejudging planner partitioning stable Tier-A vs. ambiguous Tier-B criteria (~4× cheaper than uniform `j=12`) |
-| `RUN_ON_BEDROCK.md` | Runbook for company endpoints (Bedrock, OpenAI-compatible, SageMaker): phases, screen, job queue |
+| `RUN_ON_BEDROCK.md`, `WORK_MAC_HANDOFF.md` | Runbook for company endpoints (Bedrock, OpenAI-compatible, SageMaker) and Zach's Work Mac reference handoff (queued Step 5e + Phase 3 SageMaker priorities) |
 | `screen.py` | Viability screen: 18 candidate harnesses (trace-fed, score-fed, expert, executable `exec_audit` / `exec_anti_thrash`, controls), passive `canary_guard` metadata, frozen predictions, paired gains, heterogeneity, kill criteria → `screen/report.md` |
 | `candidates/pilot_e1_1.md`, `candidates/exec_*.md` | The rule the OpenRouter pilot accepted (`pilot_e1_1`) plus executable-auditor (`exec_audit`, `exec_anti_thrash`) screen candidates |
 | `appworld/agent.py`, `appworld/llm.py` | Plain code-acting AppWorld agent (optional `guidance.md` harness); one model client with dry-run mode and a budget guard; outputs to `$LAB_RUNS_DIR`, never the repo (AppWorld data may only be redistributed encrypted) |
