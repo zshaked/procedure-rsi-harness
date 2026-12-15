@@ -20,7 +20,7 @@ Needs: env2 = free, exact grading; T = agent traces; GPU = rented GPU and open w
 
 | ID | Bet | Object | Not GEPA because | Kill test | Bar | Needs | Status |
 |---|---|---|---|---|---|---|---|
-| X1 | A small open model trained by RL to edit procedures (reward = measured gain of its edit) beats the same model untrained and transfers to held-out policies | Improver weights (LoRA) | The improver's weights change from outcome reward. A frontier reflective editor cannot learn across episodes | env2: train on generated policies, test on held-out Q0–Q4, trained vs untrained. `pilot/PREREG_X1_draft.md` | ≥ +5 pts pooled on fresh 2,000 and wins on ≥ 4 of 5 policies | env2, GPU | Draft pre-reg |
+| X1 | A small open model trained by RL to edit procedures (reward = measured gain of its edit) beats the same model untrained and transfers to held-out policies | Improver weights (LoRA) | The improver's weights change from outcome reward. A frontier reflective editor cannot learn across episodes | env2: train on generated policies, test on held-out Q0–Q4, trained vs untrained. `pilot/PREREG_X1_draft.md` | ≥ +5 pts pooled on fresh 2,000 and wins on ≥ 4 of 5 policies | env2, GPU | Draft pre-reg. **Blocked 2026-12-14** in the cloud workspace: no GPU, and huggingface.co is not reachable. Needs a GPU machine with model downloads |
 
 ## I. Better data for the improver ("improving the improver")
 
@@ -73,8 +73,8 @@ Needs: env2 = free, exact grading; T = agent traces; GPU = rented GPU and open w
 
 | ID | Bet | Object | Not GEPA because | Kill test | Bar | Needs | Status |
 |---|---|---|---|---|---|---|---|
-| M1 | An anytime-valid sequential accept rule (e-values) keeps the false-accept rate bounded at any stopping time | Accept rule | A theorem plus a test | Replay v8 decisions and C7 controls | False accepts ≤ 5% on identical procedures; fixes the v8 wrong rejections | saved | Not run (C1) |
-| M2 | Conformal risk control for routing to a person | Routing threshold | Finite-sample guarantee | v7 data | Stated risk holds on fresh mail | saved | v10 pre-registered, not run (G2) |
+| M1 | An anytime-valid sequential accept rule (e-values) keeps the false-accept rate bounded at any stopping time | Accept rule | A theorem plus a test | Replay v8 decisions and C7 controls | False accepts ≤ 5% on identical procedures; fixes the v8 wrong rejections | saved | **v10:** no rule tested here fixes v8 without becoming permissive; v8's rejections were bad luck (P3 held). An e-value rule is still untested |
+| M2 | Conformal risk control for routing to a person | Routing threshold | Finite-sample guarantee | v7 data | Stated risk holds on fresh mail | saved | **v10:** pre-registered sequence certified nothing at ε ≤ 1% (P5 not held). Exploratory skip rule: 93.4% coverage at ε = 1%, risk held in 97% of repeats. Needs its own pre-registration |
 | M3 | Goodhart flip-point: predict the optimization step at which a learned verifier starts losing true accuracy | Prediction from `paper/MATH.md` §2 | A falsifiable prediction | Plot true vs verifier score during X1 training with W1 as reward | Predicted flip within ±20% of observed | env2, GPU | Not run |
 | M4 | Harness editing as noisy zeroth-order optimization: derive the gate size and step size that make accept-if-better converge; predict when it goes downhill (`docs/descent.md`) | Theory | A derivation with a number to check | Predict v8's failure from its gate size and noise before looking | Prediction matches v8 and one new run | saved | Not run |
 
@@ -83,7 +83,7 @@ Needs: env2 = free, exact grading; T = agent traces; GPU = rented GPU and open w
 | ID | Bet | Object | Not GEPA because | Kill test | Bar | Needs | Status |
 |---|---|---|---|---|---|---|---|
 | C3 | Screening designs (fractional factorial) to find which harness parts matter | Experiment design | Design of experiments | Skill-ablation run in `automationbench_kit/` | Identifies the parts whose removal costs ≥ 3 pts | R | Built, not run |
-| C7 | Known-answer controls for the gate (assay controls, mutation testing) | Gate audit | Measurement | v8 gate on planted faults and identical procedures at 50/100/200 cases | Error rates reported | saved | Not run |
+| C7 | Known-answer controls for the gate (assay controls, mutation testing) | Gate audit | Measurement | v8 gate on planted faults and identical procedures at 50/100/200 cases | Error rates reported | saved | **Done, v10.** R0 at n = 50 accepts 31% of harmful 2–5 pt swaps; smallest judgeable effect 3 pts (n = 50), 2 (n ≥ 100) on average |
 | G1 | Mistake-proofing: deterministic pre-finish checks | Checks | Code, not reflection | Share of lost points a check would catch, on traces | ≥ 30% | T | Not run |
 | G5 | Compile recurring successful traces into scripts | Scripts | Program synthesis from traces | Share of tasks with a reusable sequence | ≥ 20% | T, R | Not run |
 | PBT | Population-based training across harness lineages | Population | **Borderline**: becomes GEPA unless the copy rule is the contribution | Not before M1 | — | R | Not run |
@@ -112,3 +112,4 @@ Needs: env2 = free, exact grading; T = agent traces; GPU = rented GPU and open w
 | v7 | Questions on archive; routing; latents | +2.7 (under bar); routing 11.7% catches 95%; latents lost |
 | v8 | Loop vs one shot | One shot 0.943 vs loop 0.888; gate rejected +8 and +14 rounds |
 | v9 | Diffusion-style corrupt-and-repair (prompt level) | Repair 9/9; transfer +1.4 (bar +3) |
+| v10 | Gate size (C7), v8 decisions (C1), routing guarantee (G2) | P1–P3 held; P4, P5 not; see `pilot/RESULTS_v10.md` |

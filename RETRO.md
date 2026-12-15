@@ -131,12 +131,18 @@ the lesson actually shaped the next trial. Entries for v3–v8 were backfilled o
 - **Decision:** `pilot/paths.py` (`PILOT_RUNS`) replaces the hardcoded paths. `pilot/rebuild.py --check` is the test, and it runs before any handoff or new trial.
 - **Carried forward?** Yes: `HANDOFF.md`, section 4.
 
-## v10: gate size and a routing threshold with a guarantee (pre-registered 2026-12-07, not yet run)
-- **Bet:** the v8 gate failed because 50 noisy cases cannot judge mixed edits, and a larger or sequential gate would have decided correctly.
-- **Bar:** `pilot/PREREG_v10.md`, predictions P1 to P5 and decisions D1 to D3.
-- **Cost:** none. Computed from saved procedures and the env2 generator.
-- **Limit, stated in advance:** env2 has no run-to-run noise, so gate sizes found here are a lower bound for agent benchmarks.
-
+## v10: gate size and a routing threshold with a guarantee (pre-registered 2026-12-07, run 2026-12-14)
+- **Bet:** the v8 gate failed because 50 noisy cases cannot judge mixed edits; a larger or sequential gate would decide correctly; a calibrated routing threshold can certify a risk budget.
+- **Bar:** `pilot/PREREG_v10.md`, P1–P5, D1–D3.
+- **Result** (`pilot/RESULTS_v10.md`):
+  - P1, P2, P3 held. The two v8 rejections (+7.9, +13.6) were bad luck on a representative split: R0 on random 50-case draws rejects them 17% and 7% of the time.
+  - At n = 50, R0 accepts 31% of harmful 2–5 point swaps. Significance rules flip the error: R2 rejects 91% of helpful 2–5 point edits.
+  - P4 not held by 0.09 points; the kit stays fixed-size.
+  - P5 not held: the pre-registered fixed sequence certified nothing at ε ≤ 1%, because its first threshold answers too few emails to ever pass. Exploratory skip rule: 93.4% coverage at ε = 1%, 2.8% of repeats over ε.
+- **Why:** gate errors are dominated by swaps, which is what real proposals are; and a fixed-sequence test is only as good as its first step.
+- **Decision:** keep R0 in the kit with its 2–5 point blind spot stated; pre-register the skip rule before using it.
+- **Next changes:** any accept rule in X1 or the kit reports its wrong-decision rate on swaps at the gate size used.
+- **Carried forward?** Pending.
 ---
 
 ## Patterns across trials
