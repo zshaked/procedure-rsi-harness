@@ -72,6 +72,10 @@ check from a different family is planned before any claim leaves the lab.
 | `RUN_ON_BEDROCK.md` | Runbook for company endpoints (Bedrock, OpenAI-compatible, SageMaker): phases, screen, job queue |
 | `screen.py` | Viability screen: 18 candidate harnesses (trace-fed, score-fed, expert, executable `exec_audit` / `exec_anti_thrash`, controls), passive `canary_guard` metadata, frozen predictions, paired gains, heterogeneity, kill criteria → `screen/report.md` |
 | `candidates/pilot_e1_1.md`, `candidates/exec_*.md` | The rule the OpenRouter pilot accepted (`pilot_e1_1`) plus executable-auditor (`exec_audit`, `exec_anti_thrash`) screen candidates |
+| `appworld/agent.py`, `appworld/llm.py` | Plain code-acting AppWorld agent (optional `guidance.md` harness); one model client with dry-run mode and a budget guard; outputs to `$LAB_RUNS_DIR`, never the repo (AppWorld data may only be redistributed encrypted) |
+| `appworld/optimize.py` | A0 baselines on AppWorld: `ace` (playbook with delta updates), `gepa` (Pareto-sampled reflective rewrites), `eval`; each with `--dry-run` and `--budget-usd` |
+| `runlog.py`, `runlog_jobbench.py` | Shared append-only Parquet run log outside the repo (one row per graded run); JobBench backfill |
+| `embed_analysis.py` | Local CPU embeddings (MiniLM) of edits, summaries, failures and trajectories; A10 cluster test and embedding predictors of score change |
 | `queue/jobs.json`, `queue_runner.py` | Job queue for the work machine: allowlisted commands as data; copy the runner outside the repo |
 | `rejudge.py`, `noise.py`, `paired.py` | Re-judging, noise decomposition and paired comparisons (Phase 1) |
 | `make_canary.py`, `key_proxy.py`, `bedrock_shim.py`, `endpoints_env.sh`, `export_results.py` | Judge-hacking canary, endpoint plumbing, sanitized export |
