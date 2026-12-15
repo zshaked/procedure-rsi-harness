@@ -7,8 +7,9 @@ import statistics as st
 from pathlib import Path
 
 from bench2 import evaluate
+from paths import run_root
 
-SB = Path("/home/claude/sandboxes3")
+SB = run_root("sandboxes3")
 HERE = Path(__file__).resolve().parent
 ARMS = ["history", "policy_first", "spec_once", "verifier_first"]
 POLS = ["Q2", "Q3", "Q4"]

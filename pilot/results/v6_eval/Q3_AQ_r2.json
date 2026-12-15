@@ -1,0 +1,31 @@
+{
+ "run": "Q3_AQ_r2",
+ "policy": "Q3",
+ "arm": "AQ",
+ "rep": 2,
+ "model": "haiku",
+ "valid": true,
+ "fresh": 0.979,
+ "decision_only": 0.9795,
+ "by_rule_mean": 0.8750661768588931,
+ "crashed": 0,
+ "misses_by_rule": {
+  "large_position": 29,
+  "legal_hold": 8,
+  "no_entitlement": 3,
+  "confirm_with_pending": 1,
+  "confirm": 1
+ },
+ "oracle_calls": 8,
+ "reviewer_calls": 0,
+ "uncertain_calls": 0,
+ "questions_that_exposed_a_mistake": 3,
+ "question_rules": {
+  "confirm": 3,
+  "confirm_with_pending": 3,
+  "not_held": 1,
+  "asof_non_bday": 1
+ },
+ "forbidden_strings": [],
+ "has_notes": true
+}

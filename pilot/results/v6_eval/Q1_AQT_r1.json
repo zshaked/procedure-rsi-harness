@@ -1,0 +1,34 @@
+{
+ "run": "Q1_AQT_r1",
+ "policy": "Q1",
+ "arm": "AQT",
+ "rep": 1,
+ "model": "haiku",
+ "valid": true,
+ "fresh": 0.9605,
+ "decision_only": 0.961,
+ "by_rule_mean": 0.9023249401031481,
+ "crashed": 0,
+ "misses_by_rule": {
+  "domain": 48,
+  "no_entitlement": 14,
+  "large_position": 11,
+  "qty_mismatch": 4,
+  "confirm": 1,
+  "confirm_with_pending": 1
+ },
+ "oracle_calls": 13,
+ "reviewer_calls": 0,
+ "uncertain_calls": 1,
+ "questions_that_exposed_a_mistake": 3,
+ "question_rules": {
+  "confirm": 4,
+  "asof_non_bday": 3,
+  "account_unresolved": 2,
+  "asof_missing": 2,
+  "instrument_missing": 1,
+  "legal_hold": 1
+ },
+ "forbidden_strings": [],
+ "has_notes": true
+}

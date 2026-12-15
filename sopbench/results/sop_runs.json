@@ -1,0 +1,29 @@
+[
+ {
+  "run": "dangerous_goods_plain_r1",
+  "domain": "dangerous_goods",
+  "correct": 30,
+  "n": 30,
+  "accuracy": 1.0,
+  "answered": 30,
+  "tool_calls": 121
+ },
+ {
+  "run": "referral_abuse_detection_v1_plain_r1",
+  "domain": "referral_abuse_detection_v1",
+  "correct": 30,
+  "n": 30,
+  "accuracy": 1.0,
+  "answered": 30,
+  "tool_calls": 91
+ },
+ {
+  "run": "traffic_spoofing_detection_plain_r1",
+  "domain": "traffic_spoofing_detection",
+  "correct": 22,
+  "n": 30,
+  "accuracy": 0.7333333333333333,
+  "answered": 30,
+  "tool_calls": 150
+ }
+]

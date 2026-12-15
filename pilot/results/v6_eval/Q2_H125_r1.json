@@ -1,0 +1,29 @@
+{
+ "run": "Q2_H125_r1",
+ "policy": "Q2",
+ "arm": "H125",
+ "rep": 1,
+ "model": "haiku",
+ "valid": true,
+ "fresh": 0.937,
+ "decision_only": 0.9485,
+ "by_rule_mean": 0.8169306624550544,
+ "crashed": 0,
+ "misses_by_rule": {
+  "opt_out": 28,
+  "confirm": 20,
+  "domain": 17,
+  "not_entitled": 15,
+  "asof_future": 13,
+  "confirm_with_pending": 12,
+  "qty_mismatch": 10,
+  "level": 8,
+  "not_held": 2,
+  "expired_entitlement": 1
+ },
+ "oracle_calls": 0,
+ "reviewer_calls": 0,
+ "uncertain_calls": 0,
+ "forbidden_strings": [],
+ "has_notes": true
+}

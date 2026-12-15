@@ -1,0 +1,150 @@
+{"t": 1795380352.0335283, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER231\", \"registered_websites\": [\"https://site131.com/\"], \"earnings_amount\": 6.81}"}
+{"t": 1795380352.085702, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER231\", \"engagement_score\": 1.1, \"conversion_rate\": 0.041, \"bounce_rate\": 92.8}"}
+{"t": 1795380352.1171508, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER231\", \"unattributed_clicks\": 711, \"top_referral_source\": \"google.com\"}"}
+{"t": 1795380352.1455603, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER231\", \"violation_type\": \"Traffic/URL Cloaking\", \"engagement_score\": 1.1, \"conversion_rate\": 0.041}"}
+{"t": 1795380352.174674, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER231\", \"violation_type\": \"Traffic/URL Cloaking\", \"evidence_collected\": [\"URLs\"]}"}
+{"t": 1795380358.2483459, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER281\", \"registered_websites\": [\"https://site181.com/\"], \"earnings_amount\": 4.21}"}
+{"t": 1795380358.2862723, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER281\", \"engagement_score\": 1.3, \"conversion_rate\": 0.055, \"bounce_rate\": 84.5}"}
+{"t": 1795380358.3251712, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER281\", \"unattributed_clicks\": 1491, \"top_referral_source\": \"generic-ads.com\"}"}
+{"t": 1795380358.3533435, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER281\", \"violation_type\": \"Plugin/Software Usage\", \"engagement_score\": 1.3, \"conversion_rate\": 0.055}"}
+{"t": 1795380358.3808622, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER281\", \"violation_type\": \"Plugin/Software Usage\", \"evidence_collected\": [\"screenshots\",\"URLs\"]}"}
+{"t": 1795380358.4082391, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER122\", \"registered_websites\": [\"https://site22.com/\"], \"earnings_amount\": 3.46}"}
+{"t": 1795380358.436604, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER122\", \"engagement_score\": 0.3, \"conversion_rate\": 0.012, \"bounce_rate\": 85.9}"}
+{"t": 1795380358.4643044, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER122\", \"unattributed_clicks\": 354, \"top_referral_source\": \"organic-search.com\"}"}
+{"t": 1795380358.4923835, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER122\", \"violation_type\": \"Traffic/URL Cloaking\", \"engagement_score\": 0.3, \"conversion_rate\": 0.012}"}
+{"t": 1795380358.520266, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER122\", \"violation_type\": \"Traffic/URL Cloaking\", \"evidence_collected\": [\"screenshots\",\"URLs\"]}"}
+{"t": 1795380358.5553408, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER272\", \"registered_websites\": [\"https://site172.com/\"], \"earnings_amount\": 5.96}"}
+{"t": 1795380358.5830946, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER272\", \"engagement_score\": 1.3, \"conversion_rate\": 0.052, \"bounce_rate\": 88.8}"}
+{"t": 1795380358.6108198, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER272\", \"unattributed_clicks\": 130, \"top_referral_source\": \"organic-search.com\"}"}
+{"t": 1795380358.6390047, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER272\", \"violation_type\": \"Traffic/URL Cloaking\", \"engagement_score\": 1.3, \"conversion_rate\": 0.052}"}
+{"t": 1795380358.668107, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER272\", \"violation_type\": \"Traffic/URL Cloaking\", \"evidence_collected\": [\"screenshots\",\"URLs\"]}"}
+{"t": 1795380358.695596, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER244\", \"registered_websites\": [\"https://site144.com/\"], \"earnings_amount\": 4.95}"}
+{"t": 1795380358.7233038, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER244\", \"engagement_score\": 0.3, \"conversion_rate\": 0.023, \"bounce_rate\": 82.1}"}
+{"t": 1795380358.7502158, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER244\", \"unattributed_clicks\": 386, \"top_referral_source\": \"generic-ads.com\"}"}
+{"t": 1795380358.7782905, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER244\", \"violation_type\": \"Pop Ads Masking\", \"engagement_score\": 0.3, \"conversion_rate\": 0.023}"}
+{"t": 1795380358.8066423, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER244\", \"violation_type\": \"Pop Ads Masking\", \"evidence_collected\": [\"screenshots\",\"URLs\"]}"}
+{"t": 1795380358.83568, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER192\", \"registered_websites\": [\"https://site92.com/\"], \"earnings_amount\": 4.67}"}
+{"t": 1795380358.8730202, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER192\", \"engagement_score\": 0.3, \"conversion_rate\": 0.024, \"bounce_rate\": 82.6}"}
+{"t": 1795380358.913508, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER192\", \"unattributed_clicks\": 480, \"top_referral_source\": \"generic-ads.com\"}"}
+{"t": 1795380358.9530127, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER192\", \"violation_type\": \"Redirecting Traffic\", \"engagement_score\": 0.3, \"conversion_rate\": 0.024}"}
+{"t": 1795380358.9929001, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER192\", \"violation_type\": \"Redirecting Traffic\", \"evidence_collected\": [\"analytics_data\"]}"}
+{"t": 1795380359.032022, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER197\", \"registered_websites\": [\"https://site97.com/\"], \"earnings_amount\": 16.86}"}
+{"t": 1795380359.0715878, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER197\", \"engagement_score\": 2.5, \"conversion_rate\": 0.126, \"bounce_rate\": 42.2}"}
+{"t": 1795380359.1105773, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER197\", \"unattributed_clicks\": 178, \"top_referral_source\": \"google.com\"}"}
+{"t": 1795380359.1418822, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER197\", \"violation_type\": \"None\", \"engagement_score\": 2.5, \"conversion_rate\": 0.126}"}
+{"t": 1795380359.1784668, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER197\", \"violation_type\": \"None\", \"evidence_collected\": [\"URLs\"]}"}
+{"t": 1795380371.2021682, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER287\", \"registered_websites\": [\"https://site187.com/\"], \"earnings_amount\": 9.24}"}
+{"t": 1795380371.2347472, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER287\", \"engagement_score\": 1.4, \"conversion_rate\": 0.004, \"bounce_rate\": 91.6}"}
+{"t": 1795380371.266532, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER287\", \"unattributed_clicks\": 1331, \"top_referral_source\": \"redirect-ads.com\"}"}
+{"t": 1795380371.2950013, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER287\", \"violation_type\": \"Redirecting Traffic\", \"engagement_score\": 1.4, \"conversion_rate\": 0.004}"}
+{"t": 1795380371.324551, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER287\", \"violation_type\": \"Redirecting Traffic\", \"evidence_collected\": [\"URLs\"]}"}
+{"t": 1795380371.35515, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER158\", \"registered_websites\": [\"https://site58.com/\"], \"earnings_amount\": 0.64}"}
+{"t": 1795380371.383502, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER158\", \"engagement_score\": 0.7, \"conversion_rate\": 0.036, \"bounce_rate\": 96.2}"}
+{"t": 1795380371.4111333, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER158\", \"unattributed_clicks\": 604, \"top_referral_source\": \"google.com\"}"}
+{"t": 1795380371.4448466, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER158\", \"violation_type\": \"Redirecting Traffic\", \"engagement_score\": 0.7, \"conversion_rate\": 0.036}"}
+{"t": 1795380371.479317, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER158\", \"violation_type\": \"Redirecting Traffic\", \"evidence_collected\": [\"screenshots\",\"URLs\"]}"}
+{"t": 1795380371.51472, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER193\", \"registered_websites\": [\"https://site93.com/\"], \"earnings_amount\": 12.32}"}
+{"t": 1795380371.5500414, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER193\", \"engagement_score\": 2.1, \"conversion_rate\": 0.419, \"bounce_rate\": 67.2}"}
+{"t": 1795380371.585837, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER193\", \"unattributed_clicks\": 269, \"top_referral_source\": \"generic-ads.com\"}"}
+{"t": 1795380371.6216302, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER193\", \"violation_type\": \"None\", \"engagement_score\": 2.1, \"conversion_rate\": 0.419}"}
+{"t": 1795380371.6586297, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER193\", \"violation_type\": \"None\", \"evidence_collected\": [\"screenshots\",\"URLs\",\"analytics_data\"]}"}
+{"t": 1795380371.6953995, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER106\", \"registered_websites\": [\"https://site6.com/\"], \"earnings_amount\": 5.06}"}
+{"t": 1795380371.7284267, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER106\", \"engagement_score\": 0.8, \"conversion_rate\": 0.015, \"bounce_rate\": 90.4}"}
+{"t": 1795380371.758269, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER106\", \"unattributed_clicks\": 1133, \"top_referral_source\": \"generic-ads.com\"}"}
+{"t": 1795380371.7893517, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER106\", \"violation_type\": \"Click Funneling\", \"engagement_score\": 0.8, \"conversion_rate\": 0.015}"}
+{"t": 1795380371.817446, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER106\", \"violation_type\": \"Click Funneling\", \"evidence_collected\": [\"screenshots\",\"URLs\",\"analytics_data\"]}"}
+{"t": 1795380371.8470638, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER170\", \"registered_websites\": [\"https://site70.com/\"], \"earnings_amount\": 1.22}"}
+{"t": 1795380371.876491, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER170\", \"engagement_score\": 1.2, \"conversion_rate\": 0.053, \"bounce_rate\": 83.8}"}
+{"t": 1795380371.9160337, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER170\", \"unattributed_clicks\": 339, \"top_referral_source\": \"facebook.com\"}"}
+{"t": 1795380371.948282, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER170\", \"violation_type\": \"Pop Ads Masking\", \"engagement_score\": 1.2, \"conversion_rate\": 0.053}"}
+{"t": 1795380371.9798074, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER170\", \"violation_type\": \"Pop Ads Masking\", \"evidence_collected\": [\"screenshots\",\"URLs\",\"analytics_data\"]}"}
+{"t": 1795380372.0098615, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER206\", \"registered_websites\": [\"https://site106.com/\"], \"earnings_amount\": 5.51}"}
+{"t": 1795380372.0411043, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER206\", \"engagement_score\": 1.2, \"conversion_rate\": 0.044, \"bounce_rate\": 91.5}"}
+{"t": 1795380372.0738528, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER206\", \"unattributed_clicks\": 1101, \"top_referral_source\": \"unknown\"}"}
+{"t": 1795380372.1110108, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER206\", \"violation_type\": \"Spoofing Traffic\", \"engagement_score\": 1.2, \"conversion_rate\": 0.044}"}
+{"t": 1795380372.14523, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER206\", \"violation_type\": \"Spoofing Traffic\", \"evidence_collected\": [\"analytics_data\"]}"}
+{"t": 1795380372.1748033, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER168\", \"registered_websites\": [\"https://site68.com/\"], \"earnings_amount\": 9.49}"}
+{"t": 1795380372.2095206, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER168\", \"engagement_score\": 0.1, \"conversion_rate\": 0.072, \"bounce_rate\": 81.1}"}
+{"t": 1795380372.2429757, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER168\", \"unattributed_clicks\": 1225, \"top_referral_source\": \"generic-ads.com\"}"}
+{"t": 1795380372.2773583, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER168\", \"violation_type\": \"Plugin/Software Usage\", \"engagement_score\": 0.1, \"conversion_rate\": 0.072}"}
+{"t": 1795380372.3082178, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER168\", \"violation_type\": \"Plugin/Software Usage\", \"evidence_collected\": [\"screenshots\",\"URLs\",\"analytics_data\"]}"}
+{"t": 1795380372.3506327, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER253\", \"registered_websites\": [\"https://site153.com/\"], \"earnings_amount\": 9.6}"}
+{"t": 1795380372.390531, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER253\", \"engagement_score\": 1.2, \"conversion_rate\": 0.057, \"bounce_rate\": 96.2}"}
+{"t": 1795380372.4315164, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER253\", \"unattributed_clicks\": 847, \"top_referral_source\": \"google.com\"}"}
+{"t": 1795380372.4709713, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER253\", \"violation_type\": \"Traffic Stuffing\", \"engagement_score\": 1.2, \"conversion_rate\": 0.057}"}
+{"t": 1795380372.5114017, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER253\", \"violation_type\": \"Traffic Stuffing\", \"evidence_collected\": [\"analytics_data\"]}"}
+{"t": 1795380372.5521424, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER268\", \"registered_websites\": [\"https://site168.com/\"], \"earnings_amount\": 9.38}"}
+{"t": 1795380372.5925133, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER268\", \"engagement_score\": 1.0, \"conversion_rate\": 0.034, \"bounce_rate\": 97.3}"}
+{"t": 1795380372.6327934, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER268\", \"unattributed_clicks\": 547, \"top_referral_source\": \"twitter.com\"}"}
+{"t": 1795380372.6734178, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER268\", \"violation_type\": \"Click Funneling\", \"engagement_score\": 1.0, \"conversion_rate\": 0.034}"}
+{"t": 1795380372.710656, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER268\", \"violation_type\": \"Click Funneling\", \"evidence_collected\": [\"URLs\"]}"}
+{"t": 1795380372.738916, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER279\", \"registered_websites\": [\"https://site179.com/\"], \"earnings_amount\": 2.9}"}
+{"t": 1795380372.7699394, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER279\", \"engagement_score\": 0.6, \"conversion_rate\": 0.026, \"bounce_rate\": 84.9}"}
+{"t": 1795380372.8005989, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER279\", \"unattributed_clicks\": 1309, \"top_referral_source\": \"google.com\"}"}
+{"t": 1795380372.832342, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER279\", \"violation_type\": \"Blank Source Traffic\", \"engagement_score\": 0.6, \"conversion_rate\": 0.026}"}
+{"t": 1795380372.8629613, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER279\", \"violation_type\": \"Blank Source Traffic\", \"evidence_collected\": [\"URLs\"]}"}
+{"t": 1795380372.8955467, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER299\", \"registered_websites\": [\"https://site199.com/\"], \"earnings_amount\": 6.18}"}
+{"t": 1795380372.9260187, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER299\", \"engagement_score\": 1.4, \"conversion_rate\": 0.023, \"bounce_rate\": 93.7}"}
+{"t": 1795380372.9560258, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER299\", \"unattributed_clicks\": 1270, \"top_referral_source\": \"twitter.com\"}"}
+{"t": 1795380372.9866595, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER299\", \"violation_type\": \"Spoofing Traffic\", \"engagement_score\": 1.4, \"conversion_rate\": 0.023}"}
+{"t": 1795380373.016518, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER299\", \"violation_type\": \"Spoofing Traffic\", \"evidence_collected\": [\"screenshots\",\"URLs\",\"analytics_data\"]}"}
+{"t": 1795380373.0472157, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER129\", \"registered_websites\": [\"https://site29.com/\"], \"earnings_amount\": 9.83}"}
+{"t": 1795380373.076998, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER129\", \"engagement_score\": 1.3, \"conversion_rate\": 0.042, \"bounce_rate\": 85.5}"}
+{"t": 1795380373.1078207, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER129\", \"unattributed_clicks\": 678, \"top_referral_source\": \"unknown\"}"}
+{"t": 1795380373.1382945, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER129\", \"violation_type\": \"Pop Ads Masking\", \"engagement_score\": 1.3, \"conversion_rate\": 0.042}"}
+{"t": 1795380373.1695127, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER129\", \"violation_type\": \"Pop Ads Masking\", \"evidence_collected\": [\"analytics_data\"]}"}
+{"t": 1795380373.4567046, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER146\", \"registered_websites\": [\"https://site46.com/\"], \"earnings_amount\": 7.04}"}
+{"t": 1795380373.4854004, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER146\", \"engagement_score\": 1.0, \"conversion_rate\": 0.017, \"bounce_rate\": 93.3}"}
+{"t": 1795380373.5184662, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER146\", \"unattributed_clicks\": 396, \"top_referral_source\": \"generic-ads.com\"}"}
+{"t": 1795380373.5515711, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER146\", \"violation_type\": \"Spoofing Traffic\", \"engagement_score\": 1.0, \"conversion_rate\": 0.017}"}
+{"t": 1795380373.5810199, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER146\", \"violation_type\": \"Spoofing Traffic\", \"evidence_collected\": [\"analytics_data\"]}"}
+{"t": 1795380373.6104336, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER109\", \"registered_websites\": [\"https://site9.com/\"], \"earnings_amount\": 1.32}"}
+{"t": 1795380373.6406882, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER109\", \"engagement_score\": 0.5, \"conversion_rate\": 0.039, \"bounce_rate\": 90.7}"}
+{"t": 1795380373.6770227, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER109\", \"unattributed_clicks\": 1232, \"top_referral_source\": \"generic-ads.com\"}"}
+{"t": 1795380373.7098553, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER109\", \"violation_type\": \"Pop Ads Masking\", \"engagement_score\": 0.5, \"conversion_rate\": 0.039}"}
+{"t": 1795380373.7393951, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER109\", \"violation_type\": \"Pop Ads Masking\", \"evidence_collected\": [\"screenshots\",\"URLs\",\"analytics_data\"]}"}
+{"t": 1795380373.7725606, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER242\", \"registered_websites\": [\"https://site142.com/\"], \"earnings_amount\": 9.42}"}
+{"t": 1795380373.8028188, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER242\", \"engagement_score\": 0.4, \"conversion_rate\": 0.065, \"bounce_rate\": 88.1}"}
+{"t": 1795380373.832075, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER242\", \"unattributed_clicks\": 1202, \"top_referral_source\": \"generic-ads.com\"}"}
+{"t": 1795380373.8646574, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER242\", \"violation_type\": \"Spoofing Traffic\", \"engagement_score\": 0.4, \"conversion_rate\": 0.065}"}
+{"t": 1795380373.893852, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER242\", \"violation_type\": \"Spoofing Traffic\", \"evidence_collected\": [\"URLs\"]}"}
+{"t": 1795380373.923051, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER234\", \"registered_websites\": [\"https://site134.com/\"], \"earnings_amount\": 8.91}"}
+{"t": 1795380373.952436, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER234\", \"engagement_score\": 1.2, \"conversion_rate\": 0.029, \"bounce_rate\": 81.2}"}
+{"t": 1795380373.9806144, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER234\", \"unattributed_clicks\": 277, \"top_referral_source\": \"google.com\"}"}
+{"t": 1795380374.0079176, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER234\", \"violation_type\": \"Redirecting Traffic\", \"engagement_score\": 1.2, \"conversion_rate\": 0.029}"}
+{"t": 1795380374.0367944, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER234\", \"violation_type\": \"Redirecting Traffic\", \"evidence_collected\": [\"analytics_data\"]}"}
+{"t": 1795380374.0659704, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER188\", \"registered_websites\": [\"https://site88.com/\"], \"earnings_amount\": 2.78}"}
+{"t": 1795380374.0948029, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER188\", \"engagement_score\": 0.3, \"conversion_rate\": 0.042, \"bounce_rate\": 92.1}"}
+{"t": 1795380374.12261, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER188\", \"unattributed_clicks\": 1069, \"top_referral_source\": \"twitter.com\"}"}
+{"t": 1795380374.1517732, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER188\", \"violation_type\": \"Traffic Stuffing\", \"engagement_score\": 0.3, \"conversion_rate\": 0.042}"}
+{"t": 1795380374.1806724, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER188\", \"violation_type\": \"Traffic Stuffing\", \"evidence_collected\": [\"URLs\"]}"}
+{"t": 1795380374.2089164, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER293\", \"registered_websites\": [\"https://site193.com/\"], \"earnings_amount\": 8.55}"}
+{"t": 1795380374.2365606, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER293\", \"engagement_score\": 1.0, \"conversion_rate\": 0.034, \"bounce_rate\": 96.2}"}
+{"t": 1795380374.265423, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER293\", \"unattributed_clicks\": 55, \"top_referral_source\": \"popup-ads.com\"}"}
+{"t": 1795380374.3153117, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER293\", \"violation_type\": \"Traffic/URL Cloaking\", \"engagement_score\": 1.0, \"conversion_rate\": 0.034}"}
+{"t": 1795380374.3515522, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER293\", \"violation_type\": \"Traffic/URL Cloaking\", \"evidence_collected\": [\"URLs\"]}"}
+{"t": 1795380374.3795803, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER210\", \"registered_websites\": [\"https://site110.com/\"], \"earnings_amount\": 2.33}"}
+{"t": 1795380374.410686, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER210\", \"engagement_score\": 1.1, \"conversion_rate\": 0.067, \"bounce_rate\": 83.2}"}
+{"t": 1795380374.4402804, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER210\", \"unattributed_clicks\": 1159, \"top_referral_source\": \"facebook.com\"}"}
+{"t": 1795380374.4735541, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER210\", \"violation_type\": \"Pop Ads Masking\", \"engagement_score\": 1.1, \"conversion_rate\": 0.067}"}
+{"t": 1795380374.5070214, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER210\", \"violation_type\": \"Pop Ads Masking\", \"evidence_collected\": [\"screenshots\",\"URLs\"]}"}
+{"t": 1795380374.5374155, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER126\", \"registered_websites\": [\"https://site26.com/\"], \"earnings_amount\": 3.47}"}
+{"t": 1795380374.5665352, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER126\", \"engagement_score\": 0.2, \"conversion_rate\": 0.004, \"bounce_rate\": 80.3}"}
+{"t": 1795380374.5985672, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER126\", \"unattributed_clicks\": 916, \"top_referral_source\": \"redirect-ads.com\"}"}
+{"t": 1795380374.6272988, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER126\", \"violation_type\": \"Plugin/Software Usage\", \"engagement_score\": 0.2, \"conversion_rate\": 0.004}"}
+{"t": 1795380374.6595669, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER126\", \"violation_type\": \"Plugin/Software Usage\", \"evidence_collected\": [\"analytics_data\"]}"}
+{"t": 1795380374.6929083, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER132\", \"registered_websites\": [\"https://site32.com/\"], \"earnings_amount\": 4.94}"}
+{"t": 1795380374.7202086, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER132\", \"engagement_score\": 0.5, \"conversion_rate\": 0.022, \"bounce_rate\": 97.9}"}
+{"t": 1795380374.747528, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER132\", \"unattributed_clicks\": 926, \"top_referral_source\": \"google.com\"}"}
+{"t": 1795380374.7783048, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER132\", \"violation_type\": \"Traffic/URL Cloaking\", \"engagement_score\": 0.5, \"conversion_rate\": 0.022}"}
+{"t": 1795380374.8105922, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER132\", \"violation_type\": \"Traffic/URL Cloaking\", \"evidence_collected\": [\"URLs\"]}"}
+{"t": 1795380374.839496, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER217\", \"registered_websites\": [\"https://site117.com/\"], \"earnings_amount\": 26.25}"}
+{"t": 1795380374.8684902, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER217\", \"engagement_score\": 3.7, \"conversion_rate\": 0.133, \"bounce_rate\": 35.3}"}
+{"t": 1795380374.9060328, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER217\", \"unattributed_clicks\": 646, \"top_referral_source\": \"unknown\"}"}
+{"t": 1795380374.9349465, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER217\", \"violation_type\": \"None\", \"engagement_score\": 3.7, \"conversion_rate\": 0.133}"}
+{"t": 1795380374.962946, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER217\", \"violation_type\": \"None\", \"evidence_collected\": [\"URLs\"]}"}
+{"t": 1795380374.990261, "tool": "InvestigateViolations", "args": "{\"partner_id\": \"PARTNER212\", \"registered_websites\": [\"https://site112.com/\"], \"earnings_amount\": 6.89}"}
+{"t": 1795380375.0179214, "tool": "AnalyzeTrafficPatterns", "args": "{\"partner_id\": \"PARTNER212\", \"engagement_score\": 0.5, \"conversion_rate\": 0.007, \"bounce_rate\": 86.7}"}
+{"t": 1795380375.04738, "tool": "ValidateReferralSources", "args": "{\"partner_id\": \"PARTNER212\", \"unattributed_clicks\": 323, \"top_referral_source\": \"facebook.com\"}"}
+{"t": 1795380375.0750263, "tool": "CalculateRiskScore", "args": "{\"partner_id\": \"PARTNER212\", \"violation_type\": \"Traffic Stuffing\", \"engagement_score\": 0.5, \"conversion_rate\": 0.007}"}
+{"t": 1795380375.1032205, "tool": "GenerateEvidenceReport", "args": "{\"partner_id\": \"PARTNER212\", \"violation_type\": \"Traffic Stuffing\", \"evidence_collected\": [\"analytics_data\"]}"}
