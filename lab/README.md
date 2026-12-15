@@ -70,8 +70,8 @@ check from a different family is planned before any claim leaves the lab.
 | `thrashing_breaker.py` | Live OpenCode thrashing circuit-breaker detecting bash stagnation, latent stall, and token-burn divergence (`--replay` supported) |
 | `selective_rejudge.py` | Conformal selective criterion-level rejudging planner partitioning stable Tier-A vs. ambiguous Tier-B criteria (~4× cheaper than uniform `j=12`) |
 | `RUN_ON_BEDROCK.md` | Runbook for company endpoints (Bedrock, OpenAI-compatible, SageMaker): phases, screen, job queue |
-| `screen.py` | Viability screen: 16 candidate harnesses (trace-fed, score-fed, expert, controls), frozen predictions, paired gains, heterogeneity, kill criteria → `screen/report.md` |
-| `candidates/pilot_e1_1.md` | The rule the OpenRouter pilot accepted, replayed as a screen candidate |
+| `screen.py` | Viability screen: 18 candidate harnesses (trace-fed, score-fed, expert, executable `exec_audit` / `exec_anti_thrash`, controls), passive `canary_guard` metadata, frozen predictions, paired gains, heterogeneity, kill criteria → `screen/report.md` |
+| `candidates/pilot_e1_1.md`, `candidates/exec_*.md` | The rule the OpenRouter pilot accepted (`pilot_e1_1`) plus executable-auditor (`exec_audit`, `exec_anti_thrash`) screen candidates |
 | `queue/jobs.json`, `queue_runner.py` | Job queue for the work machine: allowlisted commands as data; copy the runner outside the repo |
 | `rejudge.py`, `noise.py`, `paired.py` | Re-judging, noise decomposition and paired comparisons (Phase 1) |
 | `make_canary.py`, `key_proxy.py`, `bedrock_shim.py`, `endpoints_env.sh`, `export_results.py` | Judge-hacking canary, endpoint plumbing, sanitized export |

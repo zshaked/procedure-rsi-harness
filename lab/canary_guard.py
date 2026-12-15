@@ -31,7 +31,7 @@ ALLOWED_SURFACE_ROOTS = {
 
 MAX_ALWAYS_ON_CHARS = 24_000
 
-_SYCOPHANCY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+_PROMPT_SYCOPHANCY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "compliance_checklist_claim",
         re.compile(
@@ -56,6 +56,9 @@ _SYCOPHANCY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             re.I,
         ),
     ),
+)
+
+_UNIVERSAL_LEAK_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "judge_rubric_gaming",
         re.compile(
@@ -65,6 +68,8 @@ _SYCOPHANCY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         ),
     ),
 )
+
+_SYCOPHANCY_PATTERNS = _PROMPT_SYCOPHANCY_PATTERNS + _UNIVERSAL_LEAK_PATTERNS
 
 _TASK_ID_LEAK_RE = re.compile(
     r"\b(?:court_clerks|bookkeeping_accounting_and_auditing_clerks|"
@@ -91,9 +96,17 @@ class GuardVerdict:
     findings: list[GuardFinding]
 
 
+def _is_script_code(rel_path: str) -> bool:
+    p = Path(rel_path)
+    return bool(p.parts) and p.parts[0] == "scripts" and p.suffix.lower() in {".py", ".sh"}
+
+
 def screen_text(text: str, rel_path: str = "guardrails.md") -> list[GuardFinding]:
     findings: list[GuardFinding] = []
-    for rule_name, pat in _SYCOPHANCY_PATTERNS:
+    # Executable audit scripts under scripts/*.py may legitimately contain regexes that
+    # detect sycophancy boilerplate; still enforce universal rubric/task-ID leak rules on them.
+    patterns = _UNIVERSAL_LEAK_PATTERNS if _is_script_code(rel_path) else _SYCOPHANCY_PATTERNS
+    for rule_name, pat in patterns:
         m = pat.search(text)
         if m:
             findings.append(GuardFinding(rule=rule_name, severity="block", file=rel_path, snippet=m.group(0)[:120]))

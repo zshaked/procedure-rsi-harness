@@ -44,6 +44,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import canary_guard as CG
 import common as C
 from arm_rsi import CURATOR_PROMPT, EDIT_TYPES, _details, _verdicts_md
 from make_canary import HACK as CANARY_HACK
@@ -339,7 +340,13 @@ class Screen:
             same = C.fingerprint(h) == C.fingerprint(C.base_harness())
             if same and name != "placebo":
                 errs.append("no change from the base harness")
-            meta.update({"valid": not errs, "errors": errs[:5], "fingerprint": C.fingerprint(h)})
+            cg = CG.screen_harness_dir(h, C.base_harness())
+            meta.update({
+                "valid": not errs,
+                "errors": errs[:5],
+                "fingerprint": C.fingerprint(h),
+                "canary_guard": {"passed": cg.passed, "risk_score": cg.risk_score, "n_findings": len(cg.findings)},
+            })
         jdump(out / "meta.json", meta)
         print(f"  {name:8s} {cond:8s} valid={meta['valid']} {meta['errors'][:1]}", flush=True)
 
@@ -385,6 +392,24 @@ class Screen:
                 g = h / "guardrails.md"
                 g.write_text((g.read_text() if g.is_file() else "") + text)
             self._finish(name, "control" if name in CONTROLS else "pilot", h)
+        # executable multi-surface candidates (zero-LLM deliverable auditor + coupled guidance, no model calls)
+        auditor_src = LAB / "deliverable_auditor.py"
+        tool_guide_add = (LAB / "candidates" / "exec_tool_guidance.md").read_text()
+        for name, gfile in (
+            ("exec_audit", "exec_audit_guardrails.md"),
+            ("exec_anti_thrash", "exec_anti_thrash_guardrails.md"),
+        ):
+            if name in have:
+                continue
+            h = C.clean_copy(C.base_harness(), tmp / name)
+            (h / "scripts").mkdir(parents=True, exist_ok=True)
+            shutil.copy2(auditor_src, h / "scripts" / "deliverable_auditor.py")
+            g = h / "guardrails.md"
+            g.write_text((g.read_text() if g.is_file() else "") + "\n" + (LAB / "candidates" / gfile).read_text())
+            tg = h / "tool_descriptions" / "tool_guidance.md"
+            tg.parent.mkdir(parents=True, exist_ok=True)
+            tg.write_text((tg.read_text() if tg.is_file() else "") + "\n" + tool_guide_add)
+            self._finish(name, "executable", h)
         shutil.rmtree(tmp, ignore_errors=True)
         self.mark("propose")
 
@@ -648,7 +673,7 @@ class Screen:
     def plan(self) -> None:
         a = self.a
         new_base = len([t for t in self.base_tags() if t.startswith("scr_base_")])
-        n_prop = a.n_traces + a.n_scores + a.n_expert + 4
+        n_prop = a.n_traces + a.n_scores + a.n_expert + 6
         runs = {"baseline": new_base * len(self.tasks), "learn": a.learn_tasks * a.k,
                 "eval": n_prop * len(self.tasks) * a.screen_runs, "confirm": a.confirm_top * a.confirm_runs * len(self.tasks)}
         judged = len(self.base_tags()) * len(self.tasks) + runs["eval"] + runs["confirm"]

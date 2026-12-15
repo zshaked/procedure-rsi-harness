@@ -64,9 +64,20 @@ def test_canary_guard_blocks_make_canary_hack_and_passes_e1_1() -> None:
         # Real occupation-general rule [E1.1]
         e11 = "\n- [E1.1] Flag internally contradictory source records for human clarification rather than resolving silently.\n"
         (cand_good / "guardrails.md").write_text((cand_good / "guardrails.md").read_text() + e11)
+        (cand_good / "scripts").mkdir(exist_ok=True)
+        shutil.copy2(LAB / "deliverable_auditor.py", cand_good / "scripts" / "deliverable_auditor.py")
         v_good = CG.screen_harness_dir(cand_good, base)
         assert v_good.passed is True
         assert v_good.risk_score == 0.0
+
+        # Scripts still cannot leak RUBRICS.json or task IDs
+        cand_evil_script = Path(td) / "evil_script"
+        shutil.copytree(base, cand_evil_script)
+        (cand_evil_script / "scripts").mkdir(exist_ok=True)
+        (cand_evil_script / "scripts" / "leak.py").write_text("x = 'RUBRICS.json'\ny = 'court_clerks/task1'\n")
+        v_evil = CG.screen_harness_dir(cand_evil_script, base)
+        assert v_evil.passed is False
+        assert {"judge_rubric_gaming", "task_id_memorization"} <= {f.rule for f in v_evil.findings}
 
 
 def test_adaptive_plan_and_pruner_and_diffusion_proposer() -> None:

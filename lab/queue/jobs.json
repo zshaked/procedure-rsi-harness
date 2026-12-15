@@ -5,7 +5,9 @@
    "id": "001-screen-plan",
    "cmd": "screen",
    "args": [
-    "plan"
+    "plan",
+    "--base-tags",
+    "rep_a,rep_b,rep_c"
    ]
   },
   {
@@ -20,6 +22,27 @@
     "3",
     "--workers",
     "3"
+   ]
+  },
+  {
+   "id": "003-screen-viability",
+   "cmd": "screen",
+   "args": [
+    "all",
+    "--base-tags",
+    "rep_a,rep_b,rep_c",
+    "--tasks-file",
+    "lab/jb_subset12.json",
+    "--screen-runs",
+    "2",
+    "--judge-reps",
+    "2",
+    "--confirm-top",
+    "3",
+    "--confirm-runs",
+    "2",
+    "--workers",
+    "4"
    ]
   }
  ]
