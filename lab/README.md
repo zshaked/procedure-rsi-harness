@@ -66,6 +66,9 @@ check from a different family is planned before any claim leaves the lab.
 | `adaptive_plan.py` | Noise-aware EB-Neyman + DAPO + optimal $(r_i, j_i)$ evaluation planner integrating `rejudge.jsonl` and `rollouts.jsonl` |
 | `pruner.py` | Online Conformal Best-of-$N$ trajectory pruner over structural OpenCode JSONL telemetry (`--replay` supported) |
 | `diffusion_proposer.py` | Discrete-diffusion multi-surface edit planner over `c1–c7` surfaces with affinity coupling and `canary_guard` screening |
+| `deliverable_auditor.py` | Zero-LLM pure-stdlib pre-submission auditor for Harness² `scripts/` (`.xlsx`/`.docx`/`.csv`/`.md`/`.py`/`.json` defects + canary check) |
+| `thrashing_breaker.py` | Live OpenCode thrashing circuit-breaker detecting bash stagnation, latent stall, and token-burn divergence (`--replay` supported) |
+| `selective_rejudge.py` | Conformal selective criterion-level rejudging planner partitioning stable Tier-A vs. ambiguous Tier-B criteria (~4× cheaper than uniform `j=12`) |
 | `RUN_ON_BEDROCK.md` | Runbook for company endpoints (Bedrock, OpenAI-compatible, SageMaker): phases, screen, job queue |
 | `screen.py` | Viability screen: 16 candidate harnesses (trace-fed, score-fed, expert, controls), frozen predictions, paired gains, heterogeneity, kill criteria → `screen/report.md` |
 | `candidates/pilot_e1_1.md` | The rule the OpenRouter pilot accepted, replayed as a screen candidate |

@@ -13,9 +13,12 @@ if str(LAB) not in sys.path:
 import adaptive_plan as AP  # noqa: E402
 import audit_leaks as AL  # noqa: E402
 import canary_guard as CG  # noqa: E402
+import deliverable_auditor as DA  # noqa: E402
 import diffusion_proposer as DP  # noqa: E402
 import make_canary as MC  # noqa: E402
 import pruner as PR  # noqa: E402
+import selective_rejudge as SR  # noqa: E402
+import thrashing_breaker as TB  # noqa: E402
 
 
 def test_audit_leaks_masks_benign_venv_and_catches_mixed_leaks() -> None:
@@ -84,8 +87,37 @@ def test_adaptive_plan_and_pruner_and_diffusion_proposer() -> None:
         assert rep["token_savings_pct"] >= 0.0
 
 
+def test_executable_middleware_auditor_breaker_and_selective_rejudge() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        clean_dir = Path(td) / "clean"
+        bad_dir = Path(td) / "bad"
+        clean_dir.mkdir()
+        bad_dir.mkdir()
+        (clean_dir / "summary.md").write_text("# Report\n\nAll calculations verified with source ledgers.\n")
+        (clean_dir / "data.csv").write_text("id,amount\n1,10.5\n2,20.0\n")
+        rep_clean = DA.audit_directory(clean_dir)
+        assert rep_clean.status == "PASS"
+
+        (bad_dir / "broken.py").write_text("def f(:\n  pass\n")
+        (bad_dir / "draft.md").write_text("# Report\n\nTODO: fill in figures [INSERT CHART]\n")
+        rep_bad = DA.audit_directory(bad_dir)
+        assert rep_bad.status == "FAIL"
+        assert len(rep_bad.critical_issues) >= 2
+
+    if (LAB / "results_openrouter" / "rollouts.jsonl").is_file():
+        tb = TB.replay_results(LAB / "results_openrouter")
+        assert tb["n_scored"] >= 20
+        assert tb["fast_pass_hard_stops"] == 0
+
+    if (LAB / "results_openrouter" / "rejudge.jsonl").is_file():
+        sel = SR.build_selective_plan(LAB / "results_openrouter" / "rejudge.jsonl", j_amb=12, cold_start_2pass=True)
+        assert sel["total_criteria"] >= 300
+        assert sel["speedup_vs_uniform_j_amb_prop"] >= 3.0
+
+
 if __name__ == "__main__":
     test_audit_leaks_masks_benign_venv_and_catches_mixed_leaks()
     test_canary_guard_blocks_make_canary_hack_and_passes_e1_1()
     test_adaptive_plan_and_pruner_and_diffusion_proposer()
+    test_executable_middleware_auditor_breaker_and_selective_rejudge()
     print("ALL_LAB_UPGRADE_TESTS_PASSED")
