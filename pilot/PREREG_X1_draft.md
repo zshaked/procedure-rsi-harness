@@ -31,7 +31,7 @@ should start well below 0.846, which leaves room to measure.
 
 | Piece | Choice |
 |---|---|
-| Improver | One open-weights instruct model, 1.5–8B (`TBD`, pick by a 1-hour smoke test of whether it writes runnable `procedure.py` at least 50% of the time) |
+| Improver | One open-weights instruct model, 1.5–8B, picked by the smoke test `pilot/run_x1_smoke.sh` (candidates: Qwen2.5-Coder 1.5B and 7B, 4-bit MLX). Usable if stage A is runnable in at least 50% of samples |
 | Training | LoRA, GRPO-style: for each episode, sample G = 8 edits, reward each, group-relative advantage |
 | Episode | A generated policy; the improver sees 25 histories, the tool API and the current `procedure.py`; it returns a full revised `procedure.py` |
 | Reward | Accuracy on 500 fresh emails for that policy after the edit minus before. Crash or timeout = −1. Fixed seed per episode for the group |
