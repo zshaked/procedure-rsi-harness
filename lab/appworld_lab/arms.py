@@ -303,23 +303,33 @@ class Search:
         diag = ""
         if self.critic:
             c = aw.llm.chat([{"role": "user", "content": CRITIC.format(evidence=ev[:50_000])}],
-                            dry_reply=DRY_CRITIC, max_tokens=3000)
+                            dry_reply=DRY_CRITIC, max_tokens=12000)
             self.cost += c["cost"]
+            self._llm_log("critic", c)
             j = aw.json_block(c["text"]) or {}
             diag = "Critic's diagnosis:\n" + "\n".join(f"- {x}" for x in (j.get("patterns") or []) + (j.get("per_task") or []))
         else:
             diag = "Evidence:\n" + ev[:50_000]
         out = []
         for _ in range(self.proposals):
-            p = aw.llm.chat([{"role": "user", "content": PROPOSER_PROMPTS[self.prompt_variant].format(
-                harness=render(pb) or "(empty)", diagnosis=diag, history=self._history(hist),
-                scope=SCOPES[self.scope][0])}], temperature=1.0, dry_reply=DRY_PROPOSE, max_tokens=4000)
-            self.cost += p["cost"]
-            edits = (aw.json_block(p["text"]) or {}).get("edits") or []
+            for _try in range(2):  # one retry if the reply has no parseable edits
+                p = aw.llm.chat([{"role": "user", "content": PROPOSER_PROMPTS[self.prompt_variant].format(
+                    harness=render(pb) or "(empty)", diagnosis=diag, history=self._history(hist),
+                    scope=SCOPES[self.scope][0])}], temperature=1.0, dry_reply=DRY_PROPOSE, max_tokens=12000)
+                self.cost += p["cost"]
+                self._llm_log("proposer", p)
+                edits = (aw.json_block(p["text"]) or {}).get("edits") or []
+                if edits:
+                    break
             cand, done = apply_edits(pb, edits, step, self.scope)
             if done:
                 out.append((cand, done))
         return out
+
+    def _llm_log(self, role, r):
+        with (self.work / "llm_log.jsonl").open("a") as fh:
+            fh.write(json.dumps({"step": getattr(self, "step", None), "role": role, "text": r["text"],
+                                 "completion_tokens": r.get("completion_tokens"), "cost": r["cost"]}) + "\n")
 
     def _screen(self, cands):
         if self.screen == "none" or len(cands) <= 1:

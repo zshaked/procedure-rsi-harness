@@ -21,7 +21,10 @@ short; newest rows at the bottom.
 | date | agent | run | result | $ | commit |
 |---|---|---|---|---|---|
 | 2026-12-16 | claude-macmini | gate v0 on logged data (JobBench pilot, 1 edit x 10 tasks) | cos_edit_fail rho 0.571 [-0.15, 0.96]; cos_edit_traj 0.546 [-0.20, 0.91]; FAIL (CI LB not > 0.22); N limited to 1 logged edit | 0.00 | - |
-| 2026-12-16 | claude-macmini | AppWorld variant pilot stage 1 started (8 workers, stops at ~$16 / ~300 runs for the spread check) | running | spend at start 24.54 | - |
+| 2026-12-16 | claude-macmini | AppWorld variant pilot stage 1 (198 graded variant runs, 20 variants x 30 tasks, + 90 plain) | spread check FAIL: variant spread / shuffled null = 1.37, p = 0.13; seed SD per run 0.25. Pilot paused (stop rule) | ~13 | 1869723 |
+| 2026-12-16 | claude-macmini | world-model gate v1 on pilot pairs (172 pairs, 20 edits, 26 tasks; edit-grouped CV) | pooled Spearman: A2 0.33 [0.19, 0.46], cos_fail -0.06, cos_traj -0.02; all FAIL vs 0.22. Within-task (the edit-specific signal): A2 -0.27 [-0.42, -0.11], cos ~0. A task-difficulty-only rule scores pooled 0.50, so pooled Spearman is confounded by task difficulty. A3 not run (credits) | 0.00 | 1869723 |
+| 2026-12-16 | claude-macmini | main-claim smoke test arms b (meta, real evals) and c (plain improver) | incomplete: stopped when the OpenRouter account ran out of credits (account total $50). b accepted 1 edit in 5 steps; c rejected step 1. Arm a not started (no predictor with within-task signal). No preregistered result | ~10 | 1869723 |
+| 2026-12-16 | claude-macmini | spend | OpenRouter account usage $47.21 of $50 credits; all jobs stopped and resumable | total 47.21 | - |
 
 ## Preregistration: main-claim smoke test (written 2026-12-16 before any arm ran; not to be changed)
 
