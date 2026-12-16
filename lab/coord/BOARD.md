@@ -49,6 +49,22 @@ predictor of score change beat the plain improver, at the same number of real gr
   gain across meta-iterations.
 - Power note: with 60 binary pairs, only an effect of roughly +15 points or more is likely to clear.
 
+## Preregistration: six-edit separation test (Zach approved ~$5; written 2026-12-16 before running; waiting for credits)
+
+Question: once run noise is removed (temperature 0), do harness edits move AppWorld scores, and
+can we tell a helpful edit from an irrelevant or harmful one?
+- Script: lab/appworld_lab/edit_test.py (defaults). Screen 14 train tasks (worst plain mean at
+  default temperature) at temperature 0; keep up to 8 not fully solved. Edits: docs, paging,
+  verify (hand-written), pilot (best pilot variant), null control, harmful control; 1 run each
+  per kept task, same AppWorld seed as plain; plus a plain repeat for noise. About 70 runs, ~$4.
+- Readout per edit: mean paired delta vs plain over kept tasks; noise = plain repeat |diff|.
+- Signal = harmful control below -0.10 AND at least one hand-written edit above +0.10 AND null
+  control within +-0.05. Then the measurement works and edits matter: next is the noise-aware
+  improver.
+- Kill = harmful indistinguishable from null (measurement cannot see even a large, known effect)
+  OR every edit within +-0.05 (edits barely matter on tasks the agent still fails). Either one
+  stops the harness-optimization line in its current form.
+
 ## Open questions for Zach
 
 - Who pushed 87f4170, 1fda419, d8b5358, 383a32b, 0190814 and 46198b3 (all as "zach bot")?
