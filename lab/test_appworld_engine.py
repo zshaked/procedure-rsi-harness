@@ -45,6 +45,47 @@ def test_no_namespace_shadowing():
     assert not (LAB / "appworld").exists()
 
 
+def _arms():
+    sys.path.insert(0, str(LAB / "appworld_lab"))
+    import arms
+    return arms
+
+
+def test_playbook_edits_respect_scope():
+    arms = _arms()
+    pb = {"rules": [], "sections": []}
+    edits = [{"op": "ADD", "text": "a"}, {"op": "ADD", "text": "b"},
+             {"op": "ADD_SECTION", "title": "T", "body": "x"}, {"op": "ADD", "text": "c"}]
+    narrow, done = arms.apply_edits(pb, edits, 1, "narrow")
+    assert [b["text"] for b in narrow["rules"]] == ["a"] and len(done) == 1
+    wide, done = arms.apply_edits(pb, edits, 1, "wide")
+    assert len(wide["rules"]) == 2 and wide["sections"][0]["title"] == "T" and len(done) == 3
+    mod, _ = arms.apply_edits(wide, [{"op": "MODIFY", "id": "E1.1", "text": "A"}, {"op": "RETIRE", "id": "E1.2"}], 2, "wide")
+    assert [b["text"] for b in mod["rules"]] == ["A"]
+    assert pb == {"rules": [], "sections": []}, "apply_edits must not mutate its input"
+    assert "[E1.1] A" in arms.render(mod)
+
+
+def test_arms_cli_lists_every_arm():
+    out = subprocess.run([sys.executable, str(LAB / "appworld_lab" / "arms.py"), "-h"],
+                         capture_output=True, text=True, check=True).stdout
+    for a in ("a1", "a2", "a3", "a5", "a6", "a8", "a9", "a11", "a12"):
+        assert a in out, a
+
+
+def test_tau2_dry_args_never_leave_the_proxy():
+    import os
+    sys.path.insert(0, str(LAB / "appworld_lab"))
+    import tau2env
+    os.environ["LAB_DRY_RUN"] = "1"
+    try:
+        for role in ("agent", "user"):
+            model, args = tau2env._llm_args(role)
+            assert model.startswith("openai/") and args["api_base"].endswith("/v1") and "mock_response" in args
+    finally:
+        del os.environ["LAB_DRY_RUN"]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

@@ -86,6 +86,30 @@ Hugging Face) the embedding arms fall back to TF-IDF + SVD. `llm.py` budget-guar
 `$LAB_PROXY_URL/lab/spend`; if your bridge has no such endpoint, set `LAB_BUDGET_USD=0` and rely on
 `--budget-usd`, which sums the gateway's per-call `usage.cost` (only if your gateway reports it).
 
+### Arms A1–A12 on AppWorld (`appworld_lab/arms.py`)
+
+One launcher; every arm has `--dry-run` (no model calls; outputs under `$LAB_RUNS_DIR/dryrun/`)
+and `--budget-usd`. Each arm reports graded runs used and dollars, and logs every graded run.
+
+| Arm | What it does |
+|---|---|
+| `a1` | Verifier-gated search: AppWorld tests as judge, a critic that diagnoses failures, a proposer of typed playbook edits, and a keep gate (paired gain on validation tasks above a seed-noise floor, at most one task regressing). Final gold eval on dev, plain vs harness. |
+| `a12` | A1 ablations: `full,nogate,nocritic,flatmem,narrow,wide` |
+| `a5` | A1 with diverse task picks (embedding k-center), several proposals screened by the A2 model (or `--screen a3`), successive halving; compare with an A1 result via `--full-result` |
+| `a6` | A1 guided by a learned judge (gold tests hidden) and by gold plus injected noise (`--noise`); `--env tau2` runs it on tau2-bench (`TAU2_PYTHON`, `TAU2_DOMAIN`) |
+| `a8` | Synthetic tasks with executable checks (`synth.py`), added on top of the same real batches |
+| `a11` | Meta-level search over A1's settings (proposer prompt, gate threshold, edit scope, information shown), each scored on held-out folds; `--inner-scorer wm` scores inner loops with the A2 model |
+| `a2`, `a3` | World model (`worldmodel.py`): CPU regressor and retrieval-LLM predictor of an edit's score change, Spearman on held-out edits |
+| `a9` | Rewards (`rewards.py`): pass, partial credit, critic, checklist and 3-judge ensemble, compared with held-out gold deltas |
+
+```bash
+$APPWORLD_PYTHON lab/appworld_lab/arms.py a1 --dry-run --train 6 --steps 2 --batch 2 --final-dev 2 --final-seeds 1
+```
+
+On tau2-bench, the benchmark's own LLM graders (semantic communicate checks, NL assertions) are
+routed through the lab proxy to `LAB_JUDGE_MODEL`. This differs from the official grader, and
+each record names the judge model in `grader_judge`.
+
 ## Files
 
 | File | What it does |
@@ -112,6 +136,8 @@ Hugging Face) the embedding arms fall back to TF-IDF + SVD. `llm.py` budget-guar
 | `appworld_lab/agent.py`, `appworld_lab/llm.py` | Plain code-acting AppWorld agent (optional `guidance.md` harness); one model client with dry-run mode and a budget guard; outputs to `$LAB_RUNS_DIR`, never the repo (AppWorld data may only be redistributed encrypted) |
 | `appworld_lab/optimize.py` | A0 baselines on AppWorld: `ace` (playbook with delta updates), `gepa` (Pareto-sampled reflective rewrites), `eval`; each with `--dry-run` and `--budget-usd` |
 | `variants.py` | Data engine: harness variants from the improver under three information conditions (scores / summaries / failed-task trajectories), graded on AppWorld train tasks x seeds with a plain baseline; one run-log row per graded run |
+| `appworld_lab/arms.py` | Arms A1, A2, A3, A5, A6, A8, A9, A11, A12 (one launcher, `--dry-run` each) |
+| `appworld_lab/worldmodel.py`, `rewards.py`, `synth.py`, `tau2env.py` | A2/A3 predictors; A9 reward variants; A8 synthetic tasks with executable checks; tau2-bench adapter for A6 |
 | `appworld_lab/aw.py` | Shared helpers for AppWorld work: parallel resumable graded runs, the three evidence views, the improver call, local embeddings |
 | `runlog.py`, `runlog_jobbench.py` | Shared append-only Parquet run log outside the repo (one row per graded run); JobBench backfill |
 | `embed_analysis.py` | Local CPU embeddings (MiniLM) of edits, summaries, failures and trajectories; A10 cluster test and embedding predictors of score change |

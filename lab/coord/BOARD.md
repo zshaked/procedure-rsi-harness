@@ -13,6 +13,7 @@ short; newest rows at the bottom.
 
 | agent | task | branch | since |
 |---|---|---|---|
+| claude-macmini | AppWorld data engine (variants.py, job 004) and arms A1-A12 wiring, dry runs only | agent/claude-macmini/appworld-engine | 2026-12-15 |
 
 ## Results log
 
