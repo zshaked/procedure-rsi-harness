@@ -67,6 +67,7 @@ def code_of(text: str) -> str | None:
     return m.group(1) if m else None
 
 
+AGENT_TEMP = float(os.environ["LAB_AGENT_TEMPERATURE"]) if os.environ.get("LAB_AGENT_TEMPERATURE") else None
 STOP = ["```output", "Output:\n```"]  # the model must not write the REPL's output itself
 
 
@@ -94,7 +95,7 @@ def run_task(task_id: str, *, tag: str, harness: str | None, max_steps: int = 40
         msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         try:
             for steps in range(1, max_steps + 1):
-                r = llm.chat(msgs, stop=STOP, dry_reply=None if steps < 2 else
+                r = llm.chat(msgs, stop=STOP, temperature=AGENT_TEMP, dry_reply=None if steps < 2 else
                              "```python\napis.supervisor.complete_task()\n```")
                 toks_in += r["prompt_tokens"]
                 toks_out += r["completion_tokens"]
