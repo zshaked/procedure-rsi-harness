@@ -14,11 +14,35 @@ short; newest rows at the bottom.
 | agent | task | branch | since |
 |---|---|---|---|
 | claude-macmini | AppWorld data engine (variants.py, job 004) and arms A1-A12 wiring, dry runs only | agent/claude-macmini/appworld-engine | 2026-12-15 |
+| claude-macmini | Tonight: world-model gate, AppWorld variant pilot (staged), main-claim smoke test | agent/claude-macmini/appworld-engine | 2026-12-16 |
 
 ## Results log
 
 | date | agent | run | result | $ | commit |
 |---|---|---|---|---|---|
+| 2026-12-16 | claude-macmini | gate v0 on logged data (JobBench pilot, 1 edit x 10 tasks) | cos_edit_fail rho 0.571 [-0.15, 0.96]; cos_edit_traj 0.546 [-0.20, 0.91]; FAIL (CI LB not > 0.22); N limited to 1 logged edit | 0.00 | - |
+| 2026-12-16 | claude-macmini | AppWorld variant pilot stage 1 started (8 workers, stops at ~$16 / ~300 runs for the spread check) | running | spend at start 24.54 | - |
+
+## Preregistration: main-claim smoke test (written 2026-12-16 before any arm ran; not to be changed)
+
+Question: does a meta-improver whose inner loop scores candidate edits with a learned/stand-in
+predictor of score change beat the plain improver, at the same number of real graded runs?
+
+- Arms (all on AppWorld train tasks, plain GLM-5.3 agent, improver sees failed-task trajectories):
+  (a) meta-improver (arms.py a11), inner loop scored by the predictor that ranks best on the
+      pilot's held-out edits in the gate (A2 model, A3 retrieval, or a calibrated cosine stand-in);
+  (b) the same meta-improver with real-eval inner loops;
+  (c) no meta level: the plain verifier-gated improver (arms.py a1).
+- Equal budget: each arm may use at most R = 400 real graded train runs (search and inner loops
+  and fold scoring all count; the final evaluation does not).
+- Held-out evaluation: 20 AppWorld dev tasks (aw.task_ids("dev", 20, seed=0)) x 3 seeds
+  (100, 101, 102), plain GLM-5.3 with each arm's final harness.
+- Primary metric: task success (all AppWorld tests pass), per (task, seed).
+- Primary test: a minus c, paired by (task, seed); 95% bootstrap CI (10,000 resamples of the 60
+  pairs). Success = CI lower bound > 0. One test; no other comparison is primary.
+- Exploratory only: a vs b, b vs c, pass-fraction score, plain baseline, drift of held-out fold
+  gain across meta-iterations.
+- Power note: with 60 binary pairs, only an effect of roughly +15 points or more is likely to clear.
 
 ## Open questions for Zach
 
