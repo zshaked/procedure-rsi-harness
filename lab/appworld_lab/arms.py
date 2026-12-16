@@ -230,13 +230,14 @@ class Search:
     def __init__(self, env, a, tag: str, *, gate=True, critic=True, memory="structured", scope="wide",
                  info="trajectories", scorer: Scorer | None = None, threshold=1.0, prompt_variant=0,
                  select="random", halving=False, screen="none", proposals=1, train_tasks=None,
-                 synth_tasks=None, inner_wm=None):
+                 synth_tasks=None, inner_wm=None, max_real=None):
         self.env, self.a, self.tag = env, a, tag
         self.gate, self.critic, self.memory, self.scope, self.info = gate, critic, memory, scope, info
         self.scorer = scorer or Scorer("gold")
         self.threshold, self.prompt_variant = threshold, prompt_variant
         self.select, self.halving, self.screen, self.proposals = select, halving, screen, proposals
-        self.inner_wm = inner_wm
+        self.inner_wm = inner_wm  # a predictors.Predictor: inner loop scored without real runs
+        self.max_real = max_real if max_real is not None else getattr(a, "max_real", 0)
         self.rng, self.srng = random.Random(a.seed), random.Random(a.seed + 1)
         pool = train_tasks or sorted(self.rng.sample(env.tasks("train"), min(a.train, len(env.tasks("train")))))
         nv = max(2, int(len(pool) * a.val_frac))
@@ -391,9 +392,13 @@ class Search:
                  "floor": round(1.64 * se, 4), "step": 0, "hist": [], "cur_v": "plain"}
             state_p.write_text(json.dumps(S, indent=1))
         self.cur, self.cur_V, self.cur_v = S["pb"], S["cur_V"], S["cur_v"]
+        self.real_graded = max(self.real_graded, S.get("real_graded", 0))
         last_L = {}
         for step in range(S["step"] + 1, self.a.steps + 1):
             self.step = step
+            if self.max_real and self.real_graded >= self.max_real:
+                print(f"[{self.tag}] real-run budget {self.max_real} reached", flush=True)
+                break
             if self.a.budget_usd and self.cost >= self.a.budget_usd:
                 print(f"[{self.tag}] budget reached", flush=True)
                 break
@@ -413,16 +418,20 @@ class Search:
             if not cands:
                 rec.update(outcome="no valid edit", edits=[])
             else:
-                cands = self._screen(cands)
+                if self.inner_wm is not None:  # predictor ranks the proposals; best one goes forward
+                    preds = [self.inner_wm.predict(aw.diff(render(self.cur), render(c)), self.V) for c, _ in cands]
+                    bi = max(range(len(cands)), key=lambda i: aw.mean(preds[i]))
+                    cands, pred = [cands[bi]], preds[bi]
+                else:
+                    cands = self._screen(cands)
                 (cand, done), _ = self._halve(cands)
                 text_c = render(cand)
                 d = aw.diff(render(self.cur), text_c)
                 h = aw.write_harness(self.work / f"cand_{step:02d}", text_c)
                 rec["edits"] = done
-                if self.inner_wm is not None:  # A11: inner loop scored by the world model
-                    pred = self.inner_wm.predict(d, [self.env.instruction(t) for t in self.V])
+                if self.inner_wm is not None:  # predicted deltas are shrunk: accept if predicted gain > 0
                     gain = aw.mean(pred)
-                    regress = sum(1 for x in pred if x < -0.25)
+                    regress = 0
                 elif not self.gate:
                     gain, regress = None, 0
                 else:
@@ -432,7 +441,8 @@ class Search:
                     gain = aw.mean(diffs) if diffs else None
                     regress = sum(1 for x in diffs if x < -0.25)
                 need = S["floor"] * self.threshold
-                ok = (not self.gate) or (gain is not None and gain > 0 and gain >= need and regress <= 1)
+                ok = (not self.gate) or (gain is not None and gain > 0 and regress <= 1 and
+                                         (self.inner_wm is not None or gain >= need))
                 rec.update(gain=None if gain is None else round(gain, 4), need=round(need, 4), regressions=regress,
                            outcome="accepted" if ok else "rejected")
                 if ok:
@@ -441,7 +451,7 @@ class Search:
                     if self.gate and self.inner_wm is None:
                         self.cur_V = {**self.cur_V, **bt}
             S["hist"].append(rec)
-            S.update(pb=self.cur, cur_V=self.cur_V, cur_v=self.cur_v, step=step)
+            S.update(pb=self.cur, cur_V=self.cur_V, cur_v=self.cur_v, step=step, real_graded=self.real_graded)
             state_p.write_text(json.dumps(S, indent=1))
             print(f"[{self.tag}] step {step}: {rec['outcome']} gain={rec.get('gain')} need={rec.get('need')} "
                   f"graded={self.graded} ${self.cost:.3f}", flush=True)
@@ -458,7 +468,11 @@ class Search:
             d = [fb[t] - pb[t] for t in fb if t in pb]
             out.update(dev_tasks=len(dev), final_seeds=self.a.final_seeds, plain_dev=round(aw.mean(pb.values()), 4),
                        harness_dev=round(aw.mean(fb.values()), 4), gain_dev=round(aw.mean(d), 4) if d else None,
-                       gain_ci95=boot(d))
+                       gain_ci95=boot(d),
+                       final_pairs={f"{r['task']}|{r['seed']}": {"success": bool(r.get("success")), "score": r["score"]}
+                                    for r in fr},
+                       plain_pairs={f"{r['task']}|{r['seed']}": {"success": bool(r.get("success")), "score": r["score"]}
+                                    for r in pr})
         out.update(graded_runs_total=self.graded, cost_usage=round(self.cost, 4))
         (self.work / "result.json").write_text(json.dumps(out, indent=1))
         return out
@@ -539,37 +553,84 @@ META_SPACE = {"prompt_variant": [0, 1], "threshold": [0.5, 1.0, 2.0], "scope": [
 
 
 def arm_a11(a, env):
+    """Meta-level search over improver settings. Each config's inner search runs on a train fold and
+    is scored by real runs on the held-out fold. --inner-scorer real gates inner edits with real
+    runs; any predictor kind (a2, a3, cos_fail, cos_traj; 'wm' = the saved A2 model) ranks
+    --proposals candidates and accepts the best if its predicted gain is > 0, with no real runs.
+    --max-real caps all real graded train runs of the arm (inner loops plus fold scoring).
+    The final harness (best config by held-out gain) is evaluated on dev against plain."""
     import worldmodel
     pool = sorted(random.Random(a.seed).sample(env.tasks("train"), min(a.train, len(env.tasks("train")))))
     folds = [pool[i::a.folds] for i in range(a.folds)]
-    wm = worldmodel.WorldModel() if a.inner_scorer == "wm" else None
+    pred = None
+    if a.inner_scorer == "wm":
+        wm = worldmodel.WorldModel()
+        pred = type("WM", (), {"predict": lambda self_, d, tasks: wm.predict(d, [env.instruction(t) for t in tasks])})()
+    elif a.inner_scorer != "real":
+        import predictors
+        runs = worldmodel.load_runs()
+        fit_runs = [r for r in runs if not str(r.get("tag", "")).startswith(a.tag or "a11")]
+        pred = predictors.Predictor(a.inner_scorer, fit_runs).fit(worldmodel.build_pairs(fit_runs))
+        print(f"[a11] inner predictor {a.inner_scorer} fit on {len(pred.pairs)} logged pairs", flush=True)
     history, cfg = [], {"prompt_variant": 0, "threshold": 1.0, "scope": "wide", "info": "trajectories"}
     rng = random.Random(a.seed)
+    used = 0  # real graded train runs used by the arm
+    best_h = None
     for it in range(a.meta_iters):
+        if a.max_real and used >= a.max_real:
+            break
         if it > 0:  # meta-edit: change one setting of the best config so far (hill climbing)
             best = max(history, key=lambda h: h["heldout_gain"] if h["heldout_gain"] is not None else -9)["config"]
             cfg = dict(best)
             key = rng.choice(list(META_SPACE))
             cfg[key] = rng.choice([v for v in META_SPACE[key] if v != best[key]])
-        gains = []
+        gains, harnesses = [], []
         for f in range(a.folds):
             train = [t for i, fo in enumerate(folds) if i != f for t in fo]
             sa = copy.copy(a)
             sa.final_dev = 0
-            s = Search(env, sa, f"{a.tag or 'a11'}_m{it}_f{f}", train_tasks=train, inner_wm=wm,
-                       gate=True, **cfg)
+            left = (a.max_real - used - len(folds[f]) * 2) if a.max_real else 0
+            if a.max_real and left <= 0:
+                break
+            s = Search(env, sa, f"{a.tag or 'a11'}_m{it}_f{f}", train_tasks=train, inner_wm=pred, gate=True,
+                       proposals=a.proposals if pred is not None else 1, max_real=left, **cfg)
             s.run()
-            # score on the held-out fold with real (gold) runs
             final = s.work / "final"
             txt = aw.harness_text(final)
             pr = s._eval(None, folds[f], 1, "heldout_plain")
             fr = s._eval(final if txt else None, folds[f], 1, "heldout_harness", parent="plain", diff=aw.diff("", txt))
+            used += s.real_graded
             pb, fb = aw.by_task(pr), aw.by_task(fr)
-            gains.append(aw.mean(fb[t] - pb[t] for t in fb if t in pb))
-        history.append({"iter": it, "config": cfg, "heldout_gain": round(aw.mean(gains), 4) if gains else None})
-        print(f"[a11] meta {it}: {cfg} -> held-out gain {history[-1]['heldout_gain']}", flush=True)
-    return {"inner_scorer": a.inner_scorer, "history": history,
-            "best": max(history, key=lambda h: h["heldout_gain"] if h["heldout_gain"] is not None else -9)}
+            g = aw.mean(fb[t] - pb[t] for t in fb if t in pb)
+            gains.append(g)
+            harnesses.append((g, txt))
+        if not gains:
+            break
+        history.append({"iter": it, "config": cfg, "heldout_gain": round(aw.mean(gains), 4),
+                        "fold_gains": [round(x, 4) for x in gains], "real_runs_used_so_far": used})
+        top = max(harnesses, key=lambda x: x[0])
+        if best_h is None or top[0] > best_h[0]:
+            best_h = top
+        print(f"[a11] meta {it}: {cfg} -> held-out gain {history[-1]['heldout_gain']} (real runs used {used})", flush=True)
+    out = {"inner_scorer": a.inner_scorer, "history": history, "real_runs_used": used,
+           "best": max(history, key=lambda h: h["heldout_gain"] if h["heldout_gain"] is not None else -9) if history else None}
+    if pred is not None and hasattr(pred, "cost"):
+        out["predictor_llm_cost"] = round(pred.cost, 4)
+    if a.final_dev:
+        text = best_h[1] if best_h else ""
+        s = Search(env, a, f"{a.tag or 'a11'}_final", train_tasks=pool)
+        h = aw.write_harness(s.work / "final", text)
+        dev = env.dev_tasks(a.final_dev, a.seed)
+        pr = s._eval(None, dev, a.final_seeds, "final_plain")
+        fr = s._eval(h if text else None, dev, a.final_seeds, "final_harness", parent="plain", diff=aw.diff("", text))
+        pb, fb = aw.by_task(pr), aw.by_task(fr)
+        d = [fb[t] - pb[t] for t in fb if t in pb]
+        out.update(dev_tasks=len(dev), final_seeds=a.final_seeds, final_harness_chars=len(text),
+                   plain_dev=round(aw.mean(pb.values()), 4), harness_dev=round(aw.mean(fb.values()), 4),
+                   gain_dev=round(aw.mean(d), 4) if d else None,
+                   final_pairs={f"{r['task']}|{r['seed']}": {"success": bool(r.get("success")), "score": r["score"]} for r in fr},
+                   plain_pairs={f"{r['task']}|{r['seed']}": {"success": bool(r.get("success")), "score": r["score"]} for r in pr})
+    return out
 
 
 def arm_a2(a, env):
@@ -625,7 +686,8 @@ def main() -> None:
     ap.add_argument("--synthetic", type=int, default=20, help="A8 synthetic tasks to generate")
     ap.add_argument("--folds", type=int, default=2)
     ap.add_argument("--meta-iters", type=int, default=4)
-    ap.add_argument("--inner-scorer", default="real", choices=["real", "wm"])
+    ap.add_argument("--inner-scorer", default="real", choices=["real", "wm", "a2", "a3", "cos_fail", "cos_traj"])
+    ap.add_argument("--max-real", type=int, default=0, help="cap on real graded train runs for the arm (0: none)")
     ap.add_argument("--k-neighbours", type=int, default=6)
     ap.add_argument("--max-preds", type=int, default=200)
     ap.add_argument("--max-runs", type=int, default=300)
