@@ -9,6 +9,7 @@ LAB_BUDGET_USD - LAB_BUDGET_RESERVE_USD using the proxy's live spend.
 from __future__ import annotations
 
 import json
+import re
 import os
 import time
 import urllib.error
@@ -36,10 +37,20 @@ def spend() -> float | None:
         return None
 
 
+def local() -> bool:
+    """LAB_LOCAL=1: a free local model (e.g. Ollama's OpenAI-compatible server) at LAB_PROXY_URL."""
+    return bool(os.environ.get("LAB_LOCAL"))
+
+
+LOCAL_MODEL = os.environ.get("LAB_LOCAL_MODEL", "qwen3-14b-aw")
+
+
 def guard() -> None:
     if dry():
         return
     cap = float(os.environ.get("LAB_BUDGET_USD", "30"))
+    if cap <= 0:  # explicit opt-out for gateways with no spend endpoint; job size bounds spend
+        return
     reserve = float(os.environ.get("LAB_BUDGET_RESERVE_USD", "0.25"))
     s = spend()
     if s is None:
@@ -60,7 +71,15 @@ def chat(messages: list[dict], *, model: str = MODEL, max_tokens: int = 8000,
     if dry():
         return {"text": dry_reply or DRY_REPLY, "prompt_tokens": 0, "completion_tokens": 0,
                 "cost": 0.0, "secs": 0.0, "dry": True}
-    guard()
+    if local():
+        if not PROXY.startswith(("http://127.0.0.1", "http://localhost")):
+            raise BudgetStop("LAB_LOCAL needs a local LAB_PROXY_URL (no spend guard in local mode)")
+        model = LOCAL_MODEL
+        messages = [dict(m, content=m["content"] + "\n/no_think") if m["role"] == "system" else m
+                    for m in messages] if any(m["role"] == "system" for m in messages) else \
+            [{"role": "system", "content": "/no_think"}] + messages
+    else:
+        guard()
     body = {"model": model, "messages": messages, "max_tokens": max_tokens,
             "usage": {"include": True}}
     if temperature is not None:
@@ -88,6 +107,7 @@ def chat(messages: list[dict], *, model: str = MODEL, max_tokens: int = 8000,
         raise RuntimeError(f"model call failed: {last}")
     u = d.get("usage") or {}
     msg = (d.get("choices") or [{}])[0].get("message") or {}
-    return {"text": msg.get("content") or "", "prompt_tokens": u.get("prompt_tokens", 0),
+    text = re.sub(r"<think>.*?</think>\s*", "", msg.get("content") or "", flags=re.S)
+    return {"text": text, "prompt_tokens": u.get("prompt_tokens", 0),
             "completion_tokens": u.get("completion_tokens", 0), "cost": float(u.get("cost") or 0.0),
             "secs": round(time.time() - t0, 1)}

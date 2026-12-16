@@ -13,6 +13,13 @@ each edit is compared with plain on identical conditions. Edits:
   harmful   control: rush, skip checks (should hurt)
 Plus a repeat of plain on the kept tasks, for the run-to-run noise at this setting.
 
+--mode noise: the repeatability check alone. N seeded train tasks x R repeats, same AppWorld
+seed, at the gateway's default temperature and at temperature 0; reports the mean |score diff|
+between repeats at each temperature.
+
+On a machine with no earlier plain runs (e.g. the work Mac), the screen uses a seeded sample of
+train tasks instead of the worst-scoring ones.
+
     python lab/appworld_lab/edit_test.py --dry-run
 """
 from __future__ import annotations
@@ -39,6 +46,46 @@ EDITS = {
 }
 
 
+def _ensure_appworld() -> None:
+    try:
+        import appworld  # noqa: F401
+    except ImportError:
+        py = os.environ.get("APPWORLD_PYTHON", "")
+        if py and Path(py).is_file() and Path(py).resolve() != Path(sys.executable).resolve():
+            os.execv(py, [py, __file__, *sys.argv[1:]])
+        raise SystemExit("appworld is not importable: run with AppWorld's python or set APPWORLD_PYTHON")
+
+
+def noise(a) -> None:
+    import itertools
+    import aw
+    tasks = aw.task_ids("train", a.noise_tasks, a.seed)
+    out = {"tasks": len(tasks), "repeats": a.repeats, "by_temperature": {}}
+    for temp in ("default", "0"):
+        aw.agent.AGENT_TEMP = None if temp == "default" else 0.0
+        if temp == "default":
+            os.environ.pop("LAB_AGENT_TEMPERATURE", None)
+        else:
+            os.environ["LAB_AGENT_TEMPERATURE"] = "0"
+        jobs = [dict(task_id=t, tag=f"{a.tag}_noise_t{temp}_r{k}", harness=None, arm=f"plain-t{temp}",
+                     seed=100, max_steps=40) for k in range(1, a.repeats + 1) for t in tasks]
+        recs = [r for r in aw.run_many(jobs, a.workers, 0) if not r.get("error")]
+        by = {}
+        for r in recs:
+            by.setdefault(r["task"], []).append(r["score"])
+        diffs = [abs(x - y) for v in by.values() for x, y in itertools.combinations(v, 2)]
+        out["by_temperature"][temp] = {
+            "runs": len(recs), "mean_abs_diff_between_repeats": round(sum(diffs) / len(diffs), 4) if diffs else None,
+            "tasks_identical": sum(1 for v in by.values() if len(v) > 1 and max(v) == min(v)),
+            "tasks_with_repeats": sum(1 for v in by.values() if len(v) > 1),
+            "mean_score": round(sum(r["score"] for r in recs) / len(recs), 4) if recs else None}
+    out["model"] = os.environ.get("LAB_AGENT_MODEL", "default")
+    work = aw.agent.RUNS / "appworld" / "edit_test" / a.tag
+    work.mkdir(parents=True, exist_ok=True)
+    (work / "noise_result.json").write_text(json.dumps(out, indent=1))
+    print(json.dumps(out, indent=1))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--screen", type=int, default=14, help="tasks screened at temperature 0")
@@ -46,7 +93,19 @@ def main():
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--tag", default="edit6")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--screen-only", action="store_true", help="run stage 1 only (resumable)")
+    ap.add_argument("--mode", default="edits", choices=["edits", "noise"])
+    ap.add_argument("--noise-tasks", type=int, default=10)
+    ap.add_argument("--repeats", type=int, default=3)
+    ap.add_argument("--seed", type=int, default=0)
     a = ap.parse_args()
+    _ensure_appworld()
+    if a.mode == "noise":
+        if a.dry_run:
+            os.environ["LAB_DRY_RUN"] = "1"
+            import aw
+            aw.agent.RUNS = aw.agent.RUNS / "dryrun"
+        return noise(a)
     os.environ["LAB_AGENT_TEMPERATURE"] = "0"
     if a.dry_run:
         os.environ["LAB_DRY_RUN"] = "1"
@@ -63,6 +122,9 @@ def main():
                 not str(r.get("tag", "")).startswith("temp0"):
             plain.setdefault(r["task"], []).append(r["score"])
     worst = sorted(plain, key=lambda t: (sum(plain[t]) / len(plain[t]), t))[: a.screen]
+    if len(worst) < a.screen:  # no earlier plain runs here: fill with a seeded sample of train tasks
+        rest = [t for t in aw.task_ids("train", 0) if t not in worst]
+        worst += sorted(random.Random(a.seed).sample(rest, a.screen - len(worst)))
     work = aw.agent.RUNS / "appworld" / "edit_test" / a.tag
     work.mkdir(parents=True, exist_ok=True)
     # pilot's best variant by mean score (noisy, default temperature; included as the improver's pick)
@@ -82,6 +144,9 @@ def main():
     base = {r["task"]: r["score"] for r in s1 if not r.get("error")}
     kept = sorted([t for t, s in base.items() if s < 1.0], key=lambda t: base[t])[: a.max_kept]
     print(f"[screen] {len(base)} tasks at temperature 0, {len(kept)} with headroom", flush=True)
+    if a.screen_only:
+        print(json.dumps({"screen": base, "kept": kept}, indent=1))
+        return
     jobs = [dict(task_id=t, tag=f"{a.tag}_{k}", harness=str(h), arm=f"edit-{k}", seed=100, max_steps=40,
                  parent="plain", edit_diff=aw.diff("", aw.harness_text(h))) for k, h in hdirs.items() for t in kept]
     jobs += [dict(task_id=t, tag=f"{a.tag}_plain_rep", harness=None, arm="plain-t0", seed=100, max_steps=40)

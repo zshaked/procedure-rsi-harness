@@ -65,6 +65,20 @@ can we tell a helpful edit from an irrelevant or harmful one?
   OR every edit within +-0.05 (edits barely matter on tasks the agent still fails). Either one
   stops the harness-optimization line in its current form.
 
+## Preregistration: work-Mac jobs 005 and 006 (written 2026-12-16 before any run there)
+
+Question: does the noise result hold on a second model (the work Mac's model), and do edits
+separate there? Same code, same rules as the Mac mini tests.
+- 005 (edit_test.py --mode noise): 10 seeded train tasks x 3 repeats, same AppWorld seed, at
+  default temperature and at temperature 0 (60 runs). PASS = temperature-0 mean |score diff|
+  between repeats < 0.08 AND at most a third of the default-temperature value. KILL for the
+  "noise is removable" claim on this model = temperature-0 value >= 0.08.
+- 006 (edit_test.py --mode edits): screen 14 seeded train tasks at temperature 0, keep up to 8
+  not fully solved, 5 edits (docs, paging, verify, null, harmful; no pilot variant there) +
+  plain repeat (<= 62 runs). Signal/kill rules: as in the six-edit preregistration above.
+- If the gateway ignores temperature, 005 will show no difference between the two settings;
+  that is reported as "temperature not honored", not as a result.
+
 ## Open questions for Zach
 
 - Who pushed 87f4170, 1fda419, d8b5358, 383a32b, 0190814 and 46198b3 (all as "zach bot")?

@@ -72,6 +72,38 @@
     "--tag",
     "engine_pilot"
    ]
+  },
+  {
+   "id": "005-appworld-noise-t0",
+   "cmd": "edit6",
+   "args": [
+    "--mode",
+    "noise",
+    "--noise-tasks",
+    "10",
+    "--repeats",
+    "3",
+    "--workers",
+    "6",
+    "--tag",
+    "wm_noise"
+   ]
+  },
+  {
+   "id": "006-appworld-edit6",
+   "cmd": "edit6",
+   "args": [
+    "--mode",
+    "edits",
+    "--screen",
+    "14",
+    "--max-kept",
+    "8",
+    "--workers",
+    "6",
+    "--tag",
+    "wm_edit6"
+   ]
   }
  ]
 }

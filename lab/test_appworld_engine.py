@@ -30,6 +30,14 @@ def test_queue_entry():
         assert arg_re.match(x) and not x.startswith(("/", "~")) and ".." not in x.split("/"), x
 
 
+def test_all_job_args_pass_runner_rules():
+    allow, arg_re = runner_rules()
+    for j in json.loads((LAB / "queue" / "jobs.json").read_text())["jobs"]:
+        assert j["cmd"] in allow and (LAB / allow[j["cmd"]]).is_file(), j["id"]
+        for x in j["args"]:
+            assert arg_re.match(x) and not x.startswith(("/", "~")) and ".." not in x.split("/"), (j["id"], x)
+
+
 def test_pilot_plan_parses_queue_args():
     j = next(j for j in json.loads((LAB / "queue" / "jobs.json").read_text())["jobs"]
              if j["id"] == "004-appworld-variants-pilot")

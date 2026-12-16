@@ -83,7 +83,7 @@ $APPWORLD_PYTHON lab/variants.py --tasks 3 --learn-tasks 3 --variants 3 --seeds 
 
 `sentence-transformers` is optional: without it (or without the MiniLM model, which comes from
 Hugging Face) the embedding arms fall back to TF-IDF + SVD. `llm.py` budget-guards against
-`$LAB_PROXY_URL/lab/spend`; if your bridge has no such endpoint, set `LAB_BUDGET_USD=0` and rely on
+`$LAB_PROXY_URL/lab/spend` and refuses to call if it cannot read it; if your bridge has no such endpoint, set `LAB_BUDGET_USD=0` (guard off) and rely on
 `--budget-usd`, which sums the gateway's per-call `usage.cost` (only if your gateway reports it).
 
 ### Arms A1–A12 on AppWorld (`appworld_lab/arms.py`)
@@ -105,6 +105,11 @@ and `--budget-usd`. Each arm reports graded runs used and dollars, and logs ever
 ```bash
 $APPWORLD_PYTHON lab/appworld_lab/arms.py a1 --dry-run --train 6 --steps 2 --batch 2 --final-dev 2 --final-seeds 1
 ```
+
+`appworld_lab/edit_test.py` (queue cmd `edit6`): `--mode noise` measures run-to-run score
+differences at the default temperature and at temperature 0 (same AppWorld seed);
+`--mode edits` runs the six-edit separation test at temperature 0 (pass/kill rules in
+`lab/coord/BOARD.md`). The gateway must pass `temperature` through to the model.
 
 On tau2-bench, the benchmark's own LLM graders (semantic communicate checks, NL assertions) are
 routed through the lab proxy to `LAB_JUDGE_MODEL`. This differs from the official grader, and
