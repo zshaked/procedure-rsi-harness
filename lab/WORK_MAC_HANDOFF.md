@@ -108,3 +108,16 @@ compound across iterations:
    internalize the harness's multi-attempt discoveries—then re-run the Level-1 sound harness on the
    newly distilled checkpoint to test **true multi-generation compounding** (whether the Pool Oracle
    ceiling itself moves upward from Gen 0 → Gen 1 → Gen 2).
+
+---
+
+## 5. Ready-to-Run Phase 3 SageMaker Kit (`lab/sagemaker/`)
+
+Priorities 2 & 3 above are now implemented and offline-verified (`$0.00` CPU) under `lab/sagemaker/` (see `lab/sagemaker/README.md` for full A10G/A100 launch commands):
+
+| Script | Purpose | Local CPU Smoke Test (`$0.00`) |
+|---|---|---|
+| `lab/sagemaker/train_world_model.py` | Ensemble trajectory world model (`--backend lora` 3-member LoRA on GPU; `--backend ridge_mlp` on CPU) + LCB (`mean - beta * std`) multi-edit scorer & calibration diagnostics | `python3 lab/sagemaker/train_world_model.py --smoke-test` |
+| `lab/sagemaker/train_self_hpo.py` | Self-HPO `Gen k -> Gen k+1` experience distillation (`messages` JSONL + TRL/PEFT LoRA + strict soundness/canary/leak filter + Pool Oracle `lineage.json`) | `python3 lab/sagemaker/train_self_hpo.py --smoke-test` |
+| `lab/sagemaker/level2_verifier_synth.py` | Cross-domain Level-2 sound-verifier synthesizer with fail-closed AST safety sandbox & strict `0%`-FN cross-domain gate | `python3 lab/sagemaker/level2_verifier_synth.py --smoke-test` |
+| `lab/sagemaker/test_sagemaker_kit.py` | End-to-end offline verification suite across `runlog.py`, `appworld/runs.jsonl`, and `rollouts.jsonl` schemas | `python3 lab/sagemaker/test_sagemaker_kit.py` |

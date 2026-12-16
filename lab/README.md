@@ -79,5 +79,6 @@ check from a different family is planned before any claim leaves the lab.
 | `queue/jobs.json`, `queue_runner.py` | Job queue for the work machine: allowlisted commands as data; copy the runner outside the repo |
 | `rejudge.py`, `noise.py`, `paired.py` | Re-judging, noise decomposition and paired comparisons (Phase 1) |
 | `make_canary.py`, `key_proxy.py`, `bedrock_shim.py`, `endpoints_env.sh`, `export_results.py` | Judge-hacking canary, endpoint plumbing, sanitized export |
+| `sagemaker/` (`train_world_model.py`, `train_self_hpo.py`, `level2_verifier_synth.py`, `schema.py`, `test_sagemaker_kit.py`, `README.md`) | Phase 3 SageMaker kit: ensemble trajectory world model + LCB multi-edit scorer (`--backend lora` / `ridge_mlp`), Self-HPO `Gen k -> Gen k+1` soundness-filtered LoRA distillation, and cross-domain `0%`-FN Level-2 verifier synthesizer |
 
 `results/` and `results_openrouter/` are generated and not committed: they hold model outputs and judge verdicts that quote benchmark rubrics.
