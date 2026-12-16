@@ -98,6 +98,15 @@ def build(run: str) -> Path:
             files[f"{p.parent.name}/state.json"] = rsi_state(p)
     for p in sorted(RES.glob("*/h[0-9][0-9][0-9]/*.md")):  # accepted/candidate harness texts (edits are public-safe by design)
         files[str(p.relative_to(RES))] = p.read_bytes()
+    # AppWorld data engine: numbers only (AppWorld data, trajectories and test text stay behind)
+    aw_runs = Path(os.environ.get("LAB_RUNS_DIR", Path.home() / "lab_runs")) / "appworld" / "variants"
+    for p in sorted(aw_runs.glob("*/summary.json")):
+        files[f"appworld_variants/{p.parent.name}/summary.json"] = p.read_bytes()
+        vm = p.parent / "variants.json"
+        if vm.is_file():
+            keep = [{k: v.get(k) for k in ("i", "condition", "anchor", "harness", "improver_cost")}
+                    for v in json.loads(vm.read_text())]
+            files[f"appworld_variants/{p.parent.name}/variants.json"] = json.dumps(keep, indent=1).encode()
     files = {k: v for k, v in files.items() if v}
     hits = [k for k, v in files.items() if BAD.search(v.decode(errors="replace"))]
     if hits:

@@ -20,9 +20,9 @@ addendum the agent reads). Optimisation uses AppWorld's train split; evaluation 
 Every subcommand takes --dry-run (no network, canned model replies; AppWorld still executes)
 and --budget-usd (stops starting new work past this much spend in this invocation).
 
-    python lab/appworld/optimize.py ace  --train 10 --dry-run
-    python lab/appworld/optimize.py gepa --iters 4 --minibatch 3 --pareto 6 --dry-run
-    python lab/appworld/optimize.py eval --harness DIR --dev 10 --tag aw_ace_eval
+    python lab/appworld_lab/optimize.py ace  --train 10 --dry-run
+    python lab/appworld_lab/optimize.py gepa --iters 4 --minibatch 3 --pareto 6 --dry-run
+    python lab/appworld_lab/optimize.py eval --harness DIR --dev 10 --tag aw_ace_eval
 """
 from __future__ import annotations
 

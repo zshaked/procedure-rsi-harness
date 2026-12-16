@@ -1,6 +1,6 @@
 """Shared run log: one append-only Parquet table, one row per graded run, every benchmark.
 
-Lives OUTSIDE the public repo (LAB_RUNLOG, default ~/zshaked/lab_runs/runlog): rows hold rubric
+Lives OUTSIDE the public repo (LAB_RUNLOG, default ~/lab_runs/runlog): rows hold rubric
 and test text, AppWorld-derived material and trajectory paths. Append-only: each append writes a
 new part file; nothing is rewritten. A run_id already in the log is refused, so re-running a
 backfill is safe. Read the whole table with `read()` (pyarrow dataset over the part files).
@@ -29,8 +29,8 @@ import pyarrow as pa
 import pyarrow.dataset as ds
 import pyarrow.parquet as pq
 
-ROOT = Path(os.environ.get("LAB_RUNLOG", Path.home() / "zshaked" / "lab_runs" / "runlog"))
-RUNS_DIR = Path(os.environ.get("LAB_RUNS_DIR", Path.home() / "zshaked" / "lab_runs"))
+ROOT = Path(os.environ.get("LAB_RUNLOG", Path.home() / "lab_runs" / "runlog"))
+RUNS_DIR = Path(os.environ.get("LAB_RUNS_DIR", Path.home() / "lab_runs"))
 
 TEST = pa.struct([("name", pa.string()), ("passed", pa.bool_())])
 SCHEMA = pa.schema([
@@ -99,8 +99,8 @@ def appworld_summary(traj: Path) -> str:
 
 
 def from_appworld(rec: dict) -> dict:
-    dollars, src = rec.get("cost_ledger"), "ledger"
-    if dollars is None:
+    dollars, src = rec.get("cost_ledger"), "ledger"  # ledger delta: exact when runs are serial
+    if dollars is None:  # parallel runs: OpenRouter's per-call usage.cost, summed
         dollars, src = rec.get("cost_usage"), "usage"
     if rec.get("model") == "dry-run":
         src = "none"

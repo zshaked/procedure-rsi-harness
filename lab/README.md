@@ -49,6 +49,43 @@ check from a different family is planned before any claim leaves the lab.
 | `arm_rsi.py` | RSI harness, first level (`DESIGN.md` §6–7) | train tasks' rubrics, through the verifier |
 | `arm_meta_harness.py` | Meta-Harness port (not part of the first validation) | train tasks' scores only |
 
+## AppWorld data engine (work Mac)
+
+AppWorld gets its own venv; nothing from it (data, trajectories, run outputs) goes into this repo:
+its license allows public redistribution only in encrypted form.
+
+```bash
+# 1. install (the package comes from PyPI, so a company PyPI mirror works)
+mkdir -p ~/appworld && cd ~/appworld
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python appworld numpy scikit-learn scipy pyarrow pandas
+export APPWORLD_ROOT=~/appworld
+.venv/bin/appworld install          # unpacks the bundled apps and tests; no download
+
+# 2. data: NOT from Hugging Face. `appworld download data` fetches one encrypted bundle
+#    (data-0.1.0.bundle, about 34 MB) from AppWorld's public S3 bucket
+#    (s3.us-west-2.amazonaws.com/appworld.dev). If that host is blocked, copy the bundle
+#    privately from a machine that can reach it; never commit it.
+.venv/bin/appworld download data    # -> $APPWORLD_ROOT/data (datasets/train.txt has 90 tasks)
+
+# 3. runner wrapper (outside the repo) adds:
+export APPWORLD_ROOT=~/appworld
+export APPWORLD_PYTHON=~/appworld/.venv/bin/python   # variants.py re-executes itself with it
+export LAB_RUNS_DIR=~/lab_runs                       # outputs; default ~/lab_runs
+export LAB_PROXY_URL=http://127.0.0.1:<port>          # your OpenAI-compatible gateway bridge
+export LAB_AGENT_MODEL=<model id>                    # e.g. the agent model you chose
+export LAB_BUDGET_USD=<cap>                          # optional; stops new calls past it
+
+# 4. check, then queue
+$APPWORLD_PYTHON lab/variants.py --tasks 3 --learn-tasks 3 --variants 3 --seeds 1 \
+    --anchor-variants 1 --anchor-seeds 2 --base-seeds 1 --workers 2 --tag smoke --dry-run
+```
+
+`sentence-transformers` is optional: without it (or without the MiniLM model, which comes from
+Hugging Face) the embedding arms fall back to TF-IDF + SVD. `llm.py` budget-guards against
+`$LAB_PROXY_URL/lab/spend`; if your bridge has no such endpoint, set `LAB_BUDGET_USD=0` and rely on
+`--budget-usd`, which sums the gateway's per-call `usage.cost` (only if your gateway reports it).
+
 ## Files
 
 | File | What it does |
@@ -72,8 +109,10 @@ check from a different family is planned before any claim leaves the lab.
 | `RUN_ON_BEDROCK.md`, `WORK_MAC_HANDOFF.md` | Runbook for company endpoints (Bedrock, OpenAI-compatible, SageMaker) and Zach's Work Mac reference handoff (queued Step 5e + Phase 3 SageMaker priorities) |
 | `screen.py` | Viability screen: 18 candidate harnesses (trace-fed, score-fed, expert, executable `exec_audit` / `exec_anti_thrash`, controls), passive `canary_guard` metadata, frozen predictions, paired gains, heterogeneity, kill criteria → `screen/report.md` |
 | `candidates/pilot_e1_1.md`, `candidates/exec_*.md` | The rule the OpenRouter pilot accepted (`pilot_e1_1`) plus executable-auditor (`exec_audit`, `exec_anti_thrash`) screen candidates |
-| `appworld/agent.py`, `appworld/llm.py` | Plain code-acting AppWorld agent (optional `guidance.md` harness); one model client with dry-run mode and a budget guard; outputs to `$LAB_RUNS_DIR`, never the repo (AppWorld data may only be redistributed encrypted) |
-| `appworld/optimize.py` | A0 baselines on AppWorld: `ace` (playbook with delta updates), `gepa` (Pareto-sampled reflective rewrites), `eval`; each with `--dry-run` and `--budget-usd` |
+| `appworld_lab/agent.py`, `appworld_lab/llm.py` | Plain code-acting AppWorld agent (optional `guidance.md` harness); one model client with dry-run mode and a budget guard; outputs to `$LAB_RUNS_DIR`, never the repo (AppWorld data may only be redistributed encrypted) |
+| `appworld_lab/optimize.py` | A0 baselines on AppWorld: `ace` (playbook with delta updates), `gepa` (Pareto-sampled reflective rewrites), `eval`; each with `--dry-run` and `--budget-usd` |
+| `variants.py` | Data engine: harness variants from the improver under three information conditions (scores / summaries / failed-task trajectories), graded on AppWorld train tasks x seeds with a plain baseline; one run-log row per graded run |
+| `appworld_lab/aw.py` | Shared helpers for AppWorld work: parallel resumable graded runs, the three evidence views, the improver call, local embeddings |
 | `runlog.py`, `runlog_jobbench.py` | Shared append-only Parquet run log outside the repo (one row per graded run); JobBench backfill |
 | `embed_analysis.py` | Local CPU embeddings (MiniLM) of edits, summaries, failures and trajectories; A10 cluster test and embedding predictors of score change |
 | `queue/jobs.json`, `queue_runner.py` | Job queue for the work machine: allowlisted commands as data; copy the runner outside the repo |

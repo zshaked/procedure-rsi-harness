@@ -32,7 +32,7 @@ from scipy.stats import spearmanr
 
 import runlog
 
-RUNS = Path(os.environ.get("LAB_RUNS_DIR", Path.home() / "zshaked" / "lab_runs"))
+RUNS = Path(os.environ.get("LAB_RUNS_DIR", Path.home() / "lab_runs"))
 CACHE = RUNS / "embeddings"
 MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 

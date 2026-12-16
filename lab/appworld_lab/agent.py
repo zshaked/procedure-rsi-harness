@@ -7,14 +7,15 @@ agent uses none. Every run is graded by AppWorld's own tests and appended to the
 
 Runs on AppWorld's own venv (APPWORLD_ROOT holds its data, outside this public repo).
 AppWorld data and anything derived from it (trajectories) must not be published unencrypted,
-so outputs go to LAB_RUNS_DIR (default ~/zshaked/lab_runs), never into the repo.
+so outputs go to LAB_RUNS_DIR (default ~/lab_runs), never into the repo.
 
-    LAB_DRY_RUN=1 python lab/appworld/agent.py --tasks 50e1ac9_1 --tag dry   # no paid calls
-    python lab/appworld/agent.py --split dev --first 3 --tag aw_plain_dev3
+    LAB_DRY_RUN=1 python lab/appworld_lab/agent.py --tasks 50e1ac9_1 --tag dry   # no paid calls
+    python lab/appworld_lab/agent.py --split dev --first 3 --tag aw_plain_dev3
 """
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -26,7 +27,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import llm  # noqa: E402
 
-RUNS = Path(os.environ.get("LAB_RUNS_DIR", Path.home() / "zshaked" / "lab_runs"))
+RUNS = Path(os.environ.get("LAB_RUNS_DIR", Path.home() / "lab_runs"))
 
 SYSTEM = """You are an AI assistant who completes tasks for a person (your supervisor) by operating
 their apps through Python code. You act in a Python REPL where the variable `apis` gives access
@@ -70,21 +71,26 @@ STOP = ["```output", "Output:\n```"]  # the model must not write the REPL's outp
 
 
 def run_task(task_id: str, *, tag: str, harness: str | None, max_steps: int = 40, seed: int = 100,
-             arm: str = "plain", parent: str | None = None, edit_diff: str | None = None) -> dict:
+             arm: str = "plain", parent: str | None = None, edit_diff: str | None = None,
+             instruction_override: str | None = None, check_code: str | None = None,
+             parallel: bool = False) -> dict:
+    """Run and grade one task. With check_code (synthetic tasks, A8) the grade is that check:
+    code run in the same world after the agent finishes, printing CHECK PASS or CHECK FAIL."""
     from appworld import AppWorld  # imported late so --help works without AppWorld
-    out_dir = RUNS / "appworld" / tag / task_id
+    hv = harness_version(harness)
+    out_dir = RUNS / "appworld" / tag / task_id / f"s{seed}_{hv}"
     out_dir.mkdir(parents=True, exist_ok=True)
     traj = out_dir / "trajectory.jsonl"
     traj.write_text("")
     t0, toks_in, toks_out, cost, steps, err = time.time(), 0, 0, 0.0, 0, None
-    spend0 = llm.spend()
-    with AppWorld(task_id=task_id, experiment_name=f"lab_{tag}", random_seed=seed) as world:
+    spend0 = None if parallel else llm.spend()
+    with AppWorld(task_id=task_id, experiment_name=f"lab_{tag}_s{seed}_{hv}", random_seed=seed) as world:
         sup = world.task.supervisor
         guide = harness_text(harness)
         system = SYSTEM + (f"\n\n# Additional guidance\n{guide}" if guide else "")
-        instruction = world.task.instruction
+        instruction = instruction_override or world.task.instruction
         user = (f"Supervisor: {sup.first_name} {sup.last_name} ({sup.email}, {sup.phone_number})\n"
-                f"Task: {world.task.instruction}")
+                f"Task: {instruction}")
         msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         try:
             for steps in range(1, max_steps + 1):
@@ -111,13 +117,21 @@ def run_task(task_id: str, *, tag: str, harness: str | None, max_steps: int = 40
             err = f"budget stop: {e}"
         except Exception as e:  # recorded, never silently a zero
             err = f"{type(e).__name__}: {str(e)[:300]}"
-        tracker = world.evaluate()
-        ev = tracker.to_dict()  # keep requirement and label only; `trace` quotes ground truth
-        ev["pass_count"], ev["num_tests"] = tracker.pass_count, tracker.total_count
-    spend1 = llm.spend()
+        if check_code:
+            out = str(world.execute(check_code))
+            ok = "CHECK PASS" in out
+            ev = {"success": ok, "pass_count": int(ok), "num_tests": 1,
+                  "passes" if ok else "failures": [{"requirement": "synthetic executable check",
+                                                    "label": "synthetic"}]}
+        else:
+            tracker = world.evaluate()
+            ev = tracker.to_dict()  # keep requirement and label only; `trace` quotes ground truth
+            ev["pass_count"], ev["num_tests"] = tracker.pass_count, tracker.total_count
+    spend1 = None if parallel else llm.spend()
     rec = {"benchmark": "appworld", "task": task_id, "tag": tag, "seed": seed, "arm": arm,
            "parent_version": parent, "edit_diff": edit_diff, "instruction": instruction,
-           "model": llm.MODEL if not llm.dry() else "dry-run", "harness": harness_version(harness),
+           "synthetic": bool(check_code),
+           "model": llm.MODEL if not llm.dry() else "dry-run", "harness": hv,
            "harness_dir": harness, "completed": bool(steps and not err), "steps": steps,
            "success": bool(ev.get("success")), "pass_count": ev.get("pass_count"),
            "num_tests": ev.get("num_tests"),
@@ -130,8 +144,11 @@ def run_task(task_id: str, *, tag: str, harness: str | None, max_steps: int = 40
            "t": time.strftime("%Y-%m-%dT%H:%M:%S")}
     rec["score"] = (rec["pass_count"] / rec["num_tests"]) if rec["num_tests"] else 0.0
     (out_dir / "result.json").write_text(json.dumps(rec, indent=1))
-    with (RUNS / "appworld" / "runs.jsonl").open("a") as fh:
+    log = RUNS / "appworld" / "runs.jsonl"
+    with log.open("a") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
         fh.write(json.dumps(rec) + "\n")
+        fcntl.flock(fh, fcntl.LOCK_UN)
     return rec
 
 

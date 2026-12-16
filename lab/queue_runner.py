@@ -38,6 +38,7 @@ QUEUE = "lab/queue/jobs.json"
 ALLOW = {  # cmd -> script under lab/
     "screen": "screen.py", "run_base": "run_base.py", "rejudge": "rejudge.py", "noise": "noise.py",
     "paired": "paired.py", "make_canary": "make_canary.py", "export": "export_results.py",
+    "variants": "variants.py",
 }
 ARG_RE = re.compile(r"^[A-Za-z0-9_.,=:+/-]{1,200}$")
 

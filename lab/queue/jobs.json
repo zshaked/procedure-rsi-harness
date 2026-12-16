@@ -44,6 +44,34 @@
     "--workers",
     "4"
    ]
+  },
+  {
+   "id": "004-appworld-variants-pilot",
+   "cmd": "variants",
+   "args": [
+    "--benchmark",
+    "appworld",
+    "--split",
+    "train",
+    "--tasks",
+    "30",
+    "--variants",
+    "20",
+    "--info-conditions",
+    "scores,summaries,trajectories",
+    "--seeds",
+    "2",
+    "--anchor-variants",
+    "5",
+    "--anchor-seeds",
+    "3",
+    "--base-seeds",
+    "3",
+    "--workers",
+    "4",
+    "--tag",
+    "engine_pilot"
+   ]
   }
  ]
 }
