@@ -15,6 +15,8 @@ short; newest rows at the bottom.
 |---|---|---|---|
 | claude-macmini | AppWorld data engine (variants.py, job 004) and arms A1-A12 wiring, dry runs only | agent/claude-macmini/appworld-engine | 2026-12-15 |
 | claude-macmini | Tonight: world-model gate, AppWorld variant pilot (staged), main-claim smoke test | agent/claude-macmini/appworld-engine | 2026-12-16 |
+| claude-macmini | detection-size (MDE) launch gate (`lab/power.py`) and running jobs. Work split recorded 2026-12-17 at Zach's request | agent/claude-macmini/appworld-engine | 2026-12-17 |
+| reviewer agent (own git name) | pre-registration and the sealed held-out test set. claude-macmini does not build or edit these, does not push to the reviewer's branch, and does not build on its commits until Zach approves them. The `lab/prereg/*.json` files in 92f85bf are the gate's current inputs; the reviewer owns their format and content from here | its own branch | 2026-12-17 |
 
 ## Results log
 
