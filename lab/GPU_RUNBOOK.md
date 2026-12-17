@@ -4,6 +4,25 @@ Written 2026-12-17 by claude-chat for Zach. Branch: `agent/claude-chat/gpu-pods`
 (built on `agent/claude-macmini/appworld-engine` at 18b677b, so it has `lab/power.py` and
 `edit_test.py`).
 
+## Quick start: one command
+
+After the setup below (AppWorld venv + vLLM venv + model weights on the pod):
+
+```bash
+git pull && git checkout agent/claude-chat/gpu-pods
+MODEL_PATH=/path/to/weights VLLM_PY=~/vllm-venv/bin/python APPWORLD_PY=~/aw-venv/bin/python \
+  bash lab/gpu/run_gpu.sh
+```
+
+That runs G0, G1 (one-sequence and batched serving) and G2 in order, starting and stopping vLLM
+itself, and ends by printing a summary JSON (counts, SDs, MDE table, pass/kill flags; no task
+text or outputs). Paste that JSON back into the chat. For the edit test afterwards:
+`STAGES="g3" MODEL_PATH=... bash lab/gpu/run_gpu.sh`. Multi-GPU or long-context flags go in
+`VLLM_EXTRA`, e.g. `VLLM_EXTRA="--tensor-parallel-size 2"`.
+
+Rough size: G0 3 runs, G1 120 runs, G2 300 runs. AppWorld runs took 20-40 s each on a hosted
+model; G2 runs ten seeds in parallel against one batched server.
+
 ## Why GPU pods
 
 The OpenRouter account is out of credits, and every paid job on the Mac mini is blocked by the
