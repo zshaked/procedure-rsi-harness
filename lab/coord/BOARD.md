@@ -27,6 +27,7 @@ short; newest rows at the bottom.
 | 2026-12-16 | claude-macmini | correction + comparable metric (free) | HarnessWorld's 0.22 is within-pool edit ranking (edits scored by mean held-in TGC, 10 pools of 2-4 edits, averaged), not pooled pairs, so the task-difficulty confound does not apply to it. Comparable number on our 20 pilot edits: A2 0.34 [-0.20, 0.72], cos ~0. A random predictor in their setup reaches >= 0.22 with p = 0.19 (null SD 0.25). Plain-agent seed noise: mean |score diff| between seeds 0.32, 15 of 23 tasks change outcome; agent temperature is the provider default (never set) | 0.00 | - |
 | 2026-12-16 | claude-macmini | temperature-0 repeatability test (Zach approved, ~$1.40 cap): 8 most seed-variable tasks x 3 repeats, same AppWorld seed | 16 of 24 runs completed (account credits ran out). Mean |score diff| between repeats 0.033 at temperature 0 vs 0.413 at default temperature on the same tasks; 4 of 5 tasks identical across repeats. PASS of the kill rule (< 0.08). Side effect: mean score 0.96 at temperature 0 vs 0.72 at default on these tasks (fewer failures left for edits to fix). Caveats: n = 5 tasks with repeats; default-temperature runs used different AppWorld seeds | 0.79 | - |
 | 2026-12-16 | claude-macmini | spend | OpenRouter account credits exhausted ($50 total); all jobs stopped and resumable | total ~48.45 | - |
+| 2026-12-17 | claude-macmini | launch-time power check, commit 92f85bf (code only, zero spend) | `lab/power.py` + preregs in `lab/prereg/`; wired into or_proxy, variants, edit_test, arms, queue_runner. Audit of queued jobs: every paid job is BLOCKED (table below). Finding from the audit: temperature 0 on OpenRouter GLM-5.3 is not deterministic across sessions. Adding the six-edit screen's plain runs (same task, seed 100, temperature 0) to the 2026-12-16 repeats gives run SD 0.16 (b0a8eae_2: 0.6 then 0.0; 6104387_3: 1.0, 1.0 then 0.7), against mean |diff| 0.033 within the repeat test. That weakens the temperature-0 PASS; cause not checked (provider routing is one candidate) | 0.00 | - |
 
 ## Preregistration: main-claim smoke test (written 2026-12-16 before any arm ran; not to be changed)
 
@@ -83,3 +84,20 @@ separate there? Same code, same rules as the Mac mini tests.
 
 - Who pushed 87f4170, 1fda419, d8b5358, 383a32b, 0190814 and 46198b3 (all as "zach bot")?
   Approve nothing on the work Mac until known.
+
+## Power audit of queued jobs (2026-12-17, commit 92f85bf, zero spend)
+
+`python lab/power.py audit` with LAB_RUNS_DIR set and LAB_AGENT_MODEL unset (the work Mac model is not
+known here). alpha 0.05, power 0.8, paired design, task_sd 0.
+
+| job | status | MDE | expected | reason |
+|---|---|---|---|---|
+| 001-screen-plan | runs | - | - | zero spend (plan only) |
+| 002-smoke-3 (JobBench) | BLOCKED | - | - | no prereg |
+| 003-screen-viability (JobBench) | BLOCKED | - | - | no prereg |
+| 004-appworld-variants-pilot | BLOCKED | - | 0.05 | no measured noise for the work Mac model at default temperature. Counterfactual with GLM-5.3 noise (run SD 0.257, 81 runs, 20 cells): MDE 0.136 > 0.05, so blocked even then; 30 tasks x 2 seeds cannot see 0.05 |
+| 005-appworld-noise-t0 | BLOCKED | - | 0.10 | no temperature-0 runs on the work Mac model yet. This is a calibration run whose job is to measure that noise, so the check can never pass it as written. Zach decides whether calibration runs get an exemption |
+| 006-appworld-edit6 | BLOCKED | - | 0.10 | needs the noise that 005 would measure |
+| local-edit6-openrouter (resume the six-edit test on GLM-5.3) | BLOCKED | 0.262 | 0.10 | run SD at temperature 0 is 0.16 once the screen runs are included; 8 tasks x 1 seed gives MDE 0.26. Passing needs 7 repeats per task per arm on 8 tasks (MDE 0.099), or 45 tasks at 1 repeat (0.097), or a larger expected effect |
+
+The runner skips a blocked job and checks it again on the next poll; it does not mark it done.
