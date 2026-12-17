@@ -166,6 +166,24 @@ def check(prereg: dict, *, model: str | None = None, temperature: str | None = N
     return res
 
 
+def calibration_plan(cmd: str, args: list[str]) -> tuple[bool, int | None, str]:
+    """A calibration run is exempt from the MDE test (it exists to measure the noise the test needs).
+    Narrow on purpose: only edit_test.py --mode noise qualifies (plain harness only, no edits, no
+    variant comparison), and its run count must be fixed up front by explicit --noise-tasks and
+    --repeats arguments (runs = tasks x repeats x 2 temperatures)."""
+    args = [str(x) for x in args]
+
+    def val(flag):
+        return args[args.index(flag) + 1] if flag in args and args.index(flag) + 1 < len(args) else None
+    if cmd != "edit6" or val("--mode") != "noise":
+        return False, None, "only edit_test --mode noise (plain harness repeats) can be a calibration run"
+    n, r = val("--noise-tasks"), val("--repeats")
+    if not (n and r and n.isdigit() and r.isdigit()):
+        return False, None, "calibration run must state --noise-tasks and --repeats explicitly"
+    runs = int(n) * int(r) * 2
+    return True, runs, f"calibration: plain harness only, fixed {runs} runs ({n} tasks x {r} repeats x 2 temperatures)"
+
+
 def exempt() -> str | None:
     if os.environ.get("LAB_DRY_RUN"):
         return "dry run"
@@ -174,11 +192,16 @@ def exempt() -> str | None:
     return None
 
 
-def require(*, model: str | None = None, temperature: str | None = None, what: str = "run") -> dict | None:
-    """Call at launch of a paid run. Reads the prereg named by $LAB_PREREG; exits if it fails."""
+def require(*, model: str | None = None, temperature: str | None = None, what: str = "run",
+            calibration_runs: int | None = None) -> dict | None:
+    """Call at launch of a paid run. Reads the prereg named by $LAB_PREREG; exits if it fails.
+    calibration_runs: passed only by edit_test --mode noise; with LAB_CALIBRATION=1 it exempts the run."""
     why = exempt()
     if why:
         print(f"[power] {what}: exempt ({why})", flush=True)
+        return None
+    if calibration_runs is not None and os.environ.get("LAB_CALIBRATION") == "1":
+        print(f"[power] {what}: exempt (calibration: plain harness only, fixed {calibration_runs} runs)", flush=True)
         return None
     p = os.environ.get("LAB_PREREG", "")
     if not p:
@@ -206,6 +229,10 @@ def audit() -> list[dict]:
     for j in jobs:
         if j.get("zero_spend"):
             rows.append({"job": j["id"], "launch": True, "mde": None, "reason": "zero-spend (exempt)"})
+            continue
+        if j.get("calibration"):
+            ok, _, why = calibration_plan(j.get("cmd"), j.get("args", []))
+            rows.append({"job": j["id"], "launch": ok, "mde": None, "reason": why})
             continue
         p = j.get("prereg")
         if not p:

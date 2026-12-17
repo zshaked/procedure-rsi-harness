@@ -139,6 +139,31 @@ def test_paid_jobs_have_prereg_or_zero_spend():
             assert pre["id"] == j["id"] and pre["alpha"] == 0.05 and pre["power"] == 0.8 and pre["noise_source"]
 
 
+def test_calibration_exemption_is_narrow():
+    import os
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import power
+    ok, runs, _ = power.calibration_plan("edit6", ["--mode", "noise", "--noise-tasks", "10", "--repeats", "3"])
+    assert ok and runs == 60
+    assert not power.calibration_plan("edit6", ["--mode", "noise"])[0]                      # count not stated
+    assert not power.calibration_plan("edit6", ["--mode", "edits", "--noise-tasks", "10", "--repeats", "3"])[0]
+    assert not power.calibration_plan("variants", ["--mode", "noise", "--noise-tasks", "1", "--repeats", "1"])[0]
+    old = {k: os.environ.pop(k, None) for k in ("LAB_DRY_RUN", "LAB_LOCAL", "LAB_PREREG", "LAB_CALIBRATION")}
+    try:
+        os.environ["LAB_CALIBRATION"] = "1"
+        assert power.require(what="noise", calibration_runs=60) is None                  # calibration path
+        try:
+            power.require(what="edits")                                                   # flag alone is not enough
+            raise AssertionError("LAB_CALIBRATION must not exempt non-calibration launches")
+        except SystemExit as e:
+            assert "REFUSED" in str(e)
+    finally:
+        for k, v in old.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

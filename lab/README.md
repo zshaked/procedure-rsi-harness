@@ -129,6 +129,10 @@ effect. Wired into `or_proxy.py` (startup, before the key is read), `variants.py
 `appworld_lab/arms.py` (all arms but the zero-spend a2) and `queue_runner.py` (a job needs `prereg`
 or `"zero_spend": true`; a blocked job is skipped and rechecked next poll, not marked done).
 Exempt: dry runs (`LAB_DRY_RUN`), local models (`LAB_LOCAL`), analysis of logged data.
+Calibration exemption (narrow): only `edit_test.py --mode noise` (plain harness repeats, no edits,
+no variant comparison) with explicit `--noise-tasks` and `--repeats` (fixed run count). In the queue a
+job marks it with `"calibration": true` and the runner verifies the args and sets `LAB_CALIBRATION=1`;
+the flag exempts nothing else. The OpenRouter proxy still needs a passing prereg.
 `python lab/power.py audit` checks every queued job; `python lab/power.py check <prereg>` one file.
 
 ## Files

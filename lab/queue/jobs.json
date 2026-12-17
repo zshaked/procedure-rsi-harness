@@ -90,7 +90,8 @@
     "--tag",
     "wm_noise"
    ],
-   "prereg": "lab/prereg/005-appworld-noise-t0.json"
+   "prereg": "lab/prereg/005-appworld-noise-t0.json",
+   "calibration": true
   },
   {
    "id": "006-appworld-edit6",

@@ -107,7 +107,7 @@ def main():
     import llm
     if a.mode == "noise":
         # the noise check runs at both temperatures; its prereg names the setting it relies on
-        power.require(model=llm.MODEL, what="edit_test noise")
+        power.require(model=llm.MODEL, what="edit_test noise", calibration_runs=a.noise_tasks * a.repeats * 2)
         if a.dry_run:
             import aw
             aw.agent.RUNS = aw.agent.RUNS / "dryrun"

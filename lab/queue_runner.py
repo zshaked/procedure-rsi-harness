@@ -103,7 +103,16 @@ def main() -> None:
         if not jid or jid in done:
             continue
         env = dict(os.environ)
-        if cmd in ALLOW and not j.get("zero_spend"):  # paid job: launch-time power check
+        if cmd in ALLOW and j.get("calibration"):  # narrow exemption, verified from the args
+            sys.path.insert(0, str(repo / "lab"))
+            import power
+            ok, _, why = power.calibration_plan(cmd, args)
+            print(f"[power] {jid}: {why}", flush=True)
+            if not ok:
+                print(f"[power] BLOCKED {jid}: not run, will recheck", flush=True)
+                continue
+            env["LAB_CALIBRATION"] = "1"
+        elif cmd in ALLOW and not j.get("zero_spend"):  # paid job: launch-time power check
             sys.path.insert(0, str(repo / "lab"))
             import power
             pre = j.get("prereg")
