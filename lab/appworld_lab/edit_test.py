@@ -3,7 +3,7 @@ scores, and can the measurement tell a helpful edit from a harmful or an irrelev
 
 Stage 1 (screen): the plain agent at temperature 0 on the N train tasks the plain agent did worst
 on at default temperature; keep the tasks it still does not fully solve (headroom).
-Stage 2: six edits x kept tasks x 1 run, temperature 0, same AppWorld seed as the plain run, so
+Stage 2: six edits x kept tasks x R runs (--edit-repeats, default 1), temperature 0, same AppWorld seed as the plain run, so
 each edit is compared with plain on identical conditions. Edits:
   docs      hand-written: read API docs before first use of any API
   paging    hand-written: page through every result list until empty
@@ -99,6 +99,8 @@ def main():
     ap.add_argument("--noise-tasks", type=int, default=10)
     ap.add_argument("--repeats", type=int, default=3)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--edit-repeats", type=int, default=1,
+                    help="edits mode: runs per edit per kept task, and plain repeats (default 1 = original design)")
     a = ap.parse_args()
     _ensure_appworld()
     if a.dry_run:
@@ -154,20 +156,46 @@ def main():
     if a.screen_only:
         print(json.dumps({"screen": base, "kept": kept}, indent=1))
         return
-    jobs = [dict(task_id=t, tag=f"{a.tag}_{k}", harness=str(h), arm=f"edit-{k}", seed=100, max_steps=40,
-                 parent="plain", edit_diff=aw.diff("", aw.harness_text(h))) for k, h in hdirs.items() for t in kept]
-    jobs += [dict(task_id=t, tag=f"{a.tag}_plain_rep", harness=None, arm="plain-t0", seed=100, max_steps=40)
-             for t in kept]
+    R = max(1, a.edit_repeats)
+
+    def rtag(name: str, r: int) -> str:  # run_many resumes by tag, so each repeat needs its own tag
+        return name if R == 1 else f"{name}_r{r}"
+    jobs = [dict(task_id=t, tag=rtag(f"{a.tag}_{k}", r), harness=str(h), arm=f"edit-{k}", seed=100,
+                 max_steps=40, parent="plain", edit_diff=aw.diff("", aw.harness_text(h)))
+            for k, h in hdirs.items() for t in kept for r in range(1, R + 1)]
+    jobs += [dict(task_id=t, tag=rtag(f"{a.tag}_plain_rep", r), harness=None, arm="plain-t0", seed=100,
+                  max_steps=40) for t in kept for r in range(1, R + 1)]
     random.Random(0).shuffle(jobs)
     recs = aw.run_many(jobs, a.workers, 0)
-    res = {"kept_tasks": len(kept), "plain_t0": {t: base[t] for t in kept}, "edits": {}}
-    rep = {r["task"]: r["score"] for r in recs if r["tag"].endswith("_plain_rep") and not r.get("error")}
-    res["repeat_noise_mean_abs"] = (sum(abs(rep[t] - base[t]) for t in rep) / len(rep)) if rep else None
+    res = {"kept_tasks": len(kept), "edit_repeats": R, "plain_t0": {t: base[t] for t in kept}, "edits": {}}
+
+    def scores(prefix: str) -> dict:
+        out = {}
+        for r in recs:
+            tg = r["tag"]
+            if (tg == prefix or (tg.startswith(prefix + "_r") and tg[len(prefix) + 2:].isdigit())) \
+                    and not r.get("error") and r["task"] in base:
+                out.setdefault(r["task"], []).append(r["score"])
+        return out
+    rep = scores(f"{a.tag}_plain_rep")
+    res["repeat_noise_mean_abs"] = (sum(abs(x - base[t]) for t, v in rep.items() for x in v)
+                                    / sum(len(v) for v in rep.values())) if rep else None
+    # plain reference per task: the screen run plus every plain repeat
+    pmean = {t: (base[t] + sum(rep.get(t, []))) / (1 + len(rep.get(t, []))) for t in kept}
     for k in edits:
-        d = {r["task"]: r["score"] - base[r["task"]] for r in recs if r["tag"] == f"{a.tag}_{k}"
-             and not r.get("error") and r["task"] in base}
-        res["edits"][k] = {"n": len(d), "mean_delta": round(sum(d.values()) / len(d), 4) if d else None,
-                           "deltas": {t: round(x, 3) for t, x in d.items()}}
+        e = scores(f"{a.tag}_{k}")
+        d = {t: sum(v) / len(v) - pmean[t] for t, v in e.items() if t in pmean}
+        n = len(d)
+        row = {"n": n, "runs": sum(len(v) for v in e.values()),
+               "mean_delta": round(sum(d.values()) / n, 4) if n else None,
+               "deltas": {t: round(x, 3) for t, x in d.items()}}
+        if n >= 2:  # paired t interval across tasks (each task's delta averages its repeats)
+            import statistics
+            m, sd = statistics.mean(d.values()), statistics.stdev(d.values())
+            import power as _p
+            half = _p.tq(0.975, n - 1) * sd / n ** 0.5
+            row["ci95"] = [round(m - half, 4), round(m + half, 4)]
+        res["edits"][k] = row
     res["errors"] = sum(1 for r in recs + s1 if r.get("error"))
     res["cost_usage"] = round(sum(r.get("cost_usage") or 0 for r in recs + s1), 3)
     (work / "result.json").write_text(json.dumps(res, indent=1))

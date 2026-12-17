@@ -118,12 +118,14 @@ done; wait
 ### G3: do edits separate, at a power that can see it? (lane L3 prerequisite)
 
 The power audit says the six-edit test needs about 7 repeats per task per arm on 8 tasks to
-detect 0.10 at GLM-5.3's noise. `edit_test.py --mode edits` currently runs each edit once per
-kept task, so it needs a repeats option before this is meaningful. Claimed for the Mac mini agent
-to add (BOARD). Then:
+detect 0.10 at GLM-5.3's noise. `edit_test.py --mode edits` now takes `--edit-repeats R`
+(default 1, the original design): each edit and the plain repeat run R times per kept task, each
+task's delta is the edit mean minus the plain mean, and `result.json` gives a paired 95% CI per
+edit. If G1 shows the self-hosted model is deterministic at batch 1, repeats at temperature 0 add
+nothing; use G2's default-temperature noise and the gate's seed count instead.
 
 ```bash
-python lab/appworld_lab/edit_test.py --mode edits --repeats 7 --tag gpu_edit6 --workers 8
+python lab/appworld_lab/edit_test.py --mode edits --edit-repeats 7 --tag gpu_edit6 --workers 8
 ```
 
 Signal/kill rules: as in the six-edit preregistration in BOARD.
