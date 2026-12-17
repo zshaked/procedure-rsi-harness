@@ -57,6 +57,17 @@ def _ensure_appworld() -> None:
         raise SystemExit("appworld is not importable: run with AppWorld's python or set APPWORLD_PYTHON")
 
 
+def shard(jobs: list[dict], spec: str | None) -> list[dict]:
+    """spec "i/n": this pod runs every n-th job starting at i (jobs in a fixed order), so n pods
+    with i = 0..n-1 cover the list exactly once with no overlap."""
+    if not spec:
+        return jobs
+    i, n = (int(x) for x in spec.split("/"))
+    if not (n >= 1 and 0 <= i < n):
+        raise SystemExit(f"bad --shard {spec}: need i/n with 0 <= i < n")
+    return jobs[i::n]
+
+
 def noise(a) -> None:
     import itertools
     import aw
@@ -68,8 +79,10 @@ def noise(a) -> None:
             os.environ.pop("LAB_AGENT_TEMPERATURE", None)
         else:
             os.environ["LAB_AGENT_TEMPERATURE"] = "0"
-        jobs = [dict(task_id=t, tag=f"{a.tag}_noise_t{temp}_r{k}", harness=None, arm=f"plain-t{temp}",
+        # tag <tag>_t<temp>_r<k>: job 005 (--tag wm_noise) writes wm_noise_t0_r*, the prefix its prereg reads
+        jobs = [dict(task_id=t, tag=f"{a.tag}_t{temp}_r{k}", harness=None, arm=f"plain-t{temp}",
                      seed=100, max_steps=40) for k in range(1, a.repeats + 1) for t in tasks]
+        jobs = shard(jobs, a.shard)
         recs = [r for r in aw.run_many(jobs, a.workers, 0) if not r.get("error")]
         by = {}
         for r in recs:
@@ -81,7 +94,8 @@ def noise(a) -> None:
             "tasks_with_repeats": sum(1 for v in by.values() if len(v) > 1),
             "mean_score": round(sum(r["score"] for r in recs) / len(recs), 4) if recs else None}
     out["model"] = os.environ.get("LAB_AGENT_MODEL", "default")
-    work = aw.agent.RUNS / "appworld" / "edit_test" / a.tag
+    out["shard"] = a.shard or "0/1"
+    work = aw.agent.RUNS / "appworld" / "edit_test" / (a.tag + ("_s" + a.shard.replace("/", "of") if a.shard else ""))
     work.mkdir(parents=True, exist_ok=True)
     (work / "noise_result.json").write_text(json.dumps(out, indent=1))
     print(json.dumps(out, indent=1))
@@ -99,7 +113,12 @@ def main():
     ap.add_argument("--noise-tasks", type=int, default=10)
     ap.add_argument("--repeats", type=int, default=3)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--shard", default=None, help="noise mode only: i/n, run the i-th of n disjoint slices")
     a = ap.parse_args()
+    if a.shard and a.mode != "noise":
+        raise SystemExit("--shard is only supported in --mode noise (edits mode screens first, then picks tasks)")
+    if a.shard:
+        shard([], a.shard)  # validate
     _ensure_appworld()
     if a.dry_run:
         os.environ["LAB_DRY_RUN"] = "1"

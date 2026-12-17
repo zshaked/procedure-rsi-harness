@@ -57,6 +57,8 @@ def main() -> None:
     ap.add_argument("--state", default=str(Path.home() / ".lab-runner"), help="local state, outside the repo")
     ap.add_argument("--outbox", default="", help="where exports go (default <state>/outbox)")
     ap.add_argument("--python", default=sys.executable, help="interpreter with Harness² installed")
+    ap.add_argument("--pod", default="0/1", help="i/n: this machine is pod i of n. A job with \"shards\": n "
+                    "gets --shard i/n appended; a job without \"shards\" runs on pod 0 only")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--status", action="store_true")
     g.add_argument("--approve", default="")
@@ -102,6 +104,14 @@ def main() -> None:
         jid, cmd, args = str(j.get("id", "")), j.get("cmd"), [str(x) for x in j.get("args", [])]
         if not jid or jid in done:
             continue
+        pod_i, pod_n = (int(x) for x in a.pod.split("/"))
+        if j.get("shards"):
+            if int(j["shards"]) != pod_n:
+                print(f"[pod] skip {jid}: job wants {j['shards']} pods, this runner has --pod {a.pod}", flush=True)
+                continue
+            args = [*args, "--shard", f"{pod_i}/{pod_n}"]
+        elif pod_i != 0:
+            continue  # unsharded jobs run on pod 0 only
         env = dict(os.environ)
         if cmd in ALLOW and j.get("calibration"):  # narrow exemption, verified from the args
             sys.path.insert(0, str(repo / "lab"))

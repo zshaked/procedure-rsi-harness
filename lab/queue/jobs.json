@@ -91,7 +91,8 @@
     "wm_noise"
    ],
    "prereg": "lab/prereg/005-appworld-noise-t0.json",
-   "calibration": true
+   "calibration": true,
+   "shards": 4
   },
   {
    "id": "006-appworld-edit6",
@@ -109,6 +110,26 @@
     "wm_edit6"
    ],
    "prereg": "lab/prereg/006-appworld-edit6.json"
+  },
+  {
+   "id": "007-appworld-variance",
+   "cmd": "edit6",
+   "args": [
+    "--mode",
+    "noise",
+    "--noise-tasks",
+    "40",
+    "--repeats",
+    "5",
+    "--seed",
+    "7",
+    "--workers",
+    "6",
+    "--tag",
+    "wm_var"
+   ],
+   "calibration": true,
+   "shards": 4
   }
  ]
 }

@@ -107,6 +107,27 @@ def build(run: str) -> Path:
             keep = [{k: v.get(k) for k in ("i", "condition", "anchor", "harness", "improver_cost")}
                     for v in json.loads(vm.read_text())]
             files[f"appworld_variants/{p.parent.name}/variants.json"] = json.dumps(keep, indent=1).encode()
+    # AppWorld plain/edit runs: one sanitized line per run (no task text, no trajectory, no paths)
+    aw_log = aw_runs.parent / "runs.jsonl"
+    if aw_log.is_file():
+        keep_k = ("tag", "task", "seed", "harness", "arm", "model", "temperature", "score", "success", "pass_count",
+                  "num_tests", "steps", "tokens_in", "tokens_out", "secs", "t")
+        rows = []
+        for line in aw_log.read_text().splitlines():
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if r.get("model") == "dry-run":
+                continue
+            row = {k: r.get(k) for k in keep_k}
+            row["temperature"] = r.get("temperature", "unrecorded")  # runs before 2026-12-17 lack the field
+            row["error"] = None if not r.get("error") else ("budget_stop" if str(r["error"]).startswith("budget stop")
+                                                            else "error")
+            rows.append(json.dumps(row))
+        files["appworld_runs.jsonl"] = ("\n".join(rows) + "\n").encode() if rows else b""
+    for p in sorted((aw_runs.parent / "edit_test").glob("*/*result.json")):
+        files[f"appworld_edit_test/{p.parent.name}/{p.name}"] = p.read_bytes()
     files = {k: v for k, v in files.items() if v}
     hits = [k for k, v in files.items() if BAD.search(v.decode(errors="replace"))]
     if hits:

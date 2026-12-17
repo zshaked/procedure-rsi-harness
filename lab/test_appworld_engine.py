@@ -164,6 +164,30 @@ def test_calibration_exemption_is_narrow():
                 os.environ[k] = v
 
 
+def test_shards_cover_jobs_once_and_pod_args_pass_runner_rules():
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "appworld_lab"))
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import edit_test
+    import power
+    import queue_runner as qr
+    jobs = [{"k": i} for i in range(37)]
+    for n in (1, 2, 4, 5):
+        got = sorted(x["k"] for i in range(n) for x in edit_test.shard(jobs, f"{i}/{n}"))
+        assert got == list(range(37)), n
+    for bad in ("4/4", "1/0", "-1/2"):
+        try:
+            edit_test.shard(jobs, bad)
+            raise AssertionError(bad)
+        except (SystemExit, ValueError):
+            pass
+    root = Path(__file__).resolve().parent.parent
+    for j in json.loads((root / "lab" / "queue" / "jobs.json").read_text())["jobs"]:
+        if j.get("shards"):
+            assert j.get("calibration") and power.calibration_plan(j["cmd"], j["args"])[0], j["id"]
+            for i in range(int(j["shards"])):
+                assert not any(qr.bad_arg(x) for x in [*j["args"], "--shard", f"{i}/{j['shards']}"])
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
