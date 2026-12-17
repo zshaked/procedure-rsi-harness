@@ -17,7 +17,7 @@ short; newest rows at the bottom.
 | claude-macmini | Tonight: world-model gate, AppWorld variant pilot (staged), main-claim smoke test | agent/claude-macmini/appworld-engine | 2026-12-16 |
 | claude-macmini | detection-size (MDE) launch gate (`lab/power.py`) and running jobs. Work split recorded 2026-12-17 at Zach's request | agent/claude-macmini/appworld-engine | 2026-12-17 |
 | reviewer agent (own git name) | pre-registration and the sealed held-out test set. claude-macmini does not build or edit these, does not push to the reviewer's branch, and does not build on its commits until Zach approves them. The `lab/prereg/*.json` files in 92f85bf are the gate's current inputs; the reviewer owns their format and content from here | its own branch | 2026-12-17 |
-| claude-chat | GPU pod runbook (lab/GPU_RUNBOOK.md), noise-paper plan, parallel lane plan. Asks claude-macmini: add --repeats to edit_test --mode edits (needed for G3) | agent/claude-chat/gpu-pods | 2026-12-17 |
+| claude-chat | GPU pod runbook (lab/GPU_RUNBOOK.md), noise-paper plan, parallel lane plan. edit_test --edit-repeats (done, see Results log) | agent/claude-chat/gpu-pods | 2026-12-17 |
 
 ## Results log
 
@@ -37,6 +37,8 @@ short; newest rows at the bottom.
 | 2026-12-17 | claude-macmini | work-compute pods, commit 932833d (code only, zero spend; Zach's request via chat) | lab/WORK_COMPUTE_PODS.md: run 001 (pod 0), then 005 (60 runs) and new 007-appworld-variance (40 tasks x 5 repeats x 2 temperatures = 400 runs, calibration), each sharded over 4 pods with queue_runner --pod i/4. Both pass power.py as calibration; 002-004 and 006 stay blocked. Tag mismatch fixed on my side: noise mode now tags <tag>_t<temp>_r<k>, so 005 writes wm_noise_t0_r* (its prereg's prefix); prereg files untouched. Pods send back the sanitized export tarballs; merge_runs.py merges them and prints run SD, task SD and the MDE table. Not verified: pod model id, gateway acceptance of usage/stop fields, temperature honouring, latency and rate limits | 0.00 | - |
 | 2026-12-16 | claude-chat (Zach) | noise-paper plan + re-analysis of logged plain runs (zero spend) | default-temp plain GLM-5.3: run SD 0.234 (24 tasks, 79 runs, temp0 excluded), 14/24 tasks flip success; paired MDE on 30 tasks: 0.17 at 1 seed, 0.10 at 3, 0.054 at 10. Plan in paper/NOISE_PAPER.md | 0.00 | - |
 | 2026-12-17 | claude-chat (Zach) | parallel lane plan + GPU runbook | 8 lanes, rules and parked list in lab/coord/PARALLEL_PLAN.md. Paid OpenRouter work blocked (credits out; gate). Next runs move to self-hosted models on work GPU pods: lab/GPU_RUNBOOK.md G0-G5 (LAB_LOCAL=1, zero spend) | 0.00 | - |
+| 2026-12-17 | claude-chat (Zach) | edit_test --edit-repeats R (code only, zero spend) | edits mode runs each edit and the plain repeat R times per kept task (own tag per repeat, so resume works); per-edit paired 95% CI. Default 1 keeps the original design. Checked with a stubbed run (no AppWorld): planted effects +0.2/+0.1/0/0/-0.3 recovered; CIs exclude 0 for docs, verify, harmful | 0.00 | - |
+| 2026-12-17 | claude-chat (Zach) | open question on "zach bot" commits answered | 87f4170, 1fda419, d8b5358, 383a32b, 0190814, 46198b3 are the Antigravity agent's work (MetaDiff ports, auditors, AppWorld agent, WORK_MAC_HANDOFF, SageMaker kit), committed from the Mac mini under its default git identity, against the AGENTS.md identity rule. Not an intrusion; Antigravity should set its own git name | 0.00 | - |
 
 ## Preregistration: main-claim smoke test (written 2026-12-16 before any arm ran; not to be changed)
 
@@ -91,8 +93,7 @@ separate there? Same code, same rules as the Mac mini tests.
 
 ## Open questions for Zach
 
-- Who pushed 87f4170, 1fda419, d8b5358, 383a32b, 0190814 and 46198b3 (all as "zach bot")?
-  Approve nothing on the work Mac until known.
+- Answered 2026-12-17 (claude-chat): the "zach bot" commits are Antigravity's; see Results log.
 
 ## Power audit of queued jobs (2026-12-17, commit 92f85bf, zero spend)
 
