@@ -708,6 +708,11 @@ def main() -> None:
         a.tag = (a.tag or a.arm) + "_dry"
         import worldmodel
         worldmodel.WM_DIR = aw.agent.RUNS / "appworld" / "worldmodel"
+    if a.arm != "a2":  # a2 trains on logged runs only (zero spend)
+        sys.path.insert(0, str(HERE.parent))
+        import power
+        power.require(model=aw.llm.MODEL, temperature=power.temperature_label(aw.agent.AGENT_TEMP),
+                      what=f"arms {a.arm}")
     if a.env == "tau2":
         import tau2env
         env = tau2env.Tau2Env(a)

@@ -1,0 +1,21 @@
+{
+ "id": "006-appworld-edit6",
+ "question": "At temperature 0, do hand-written harness edits move AppWorld scores (six-edit test)?",
+ "model": "env:LAB_AGENT_MODEL",
+ "temperature": "0",
+ "expected_effect": 0.1,
+ "tasks": 8,
+ "seeds_per_task_per_arm": 1,
+ "task_sd": 0.0,
+ "noise_source": {
+  "runs": "appworld/runs.jsonl",
+  "tag_prefixes": [
+   "wm_noise_t0",
+   "wm_edit6_plain"
+  ],
+  "cell": "task_seed",
+  "note": "filled by job 005"
+ },
+ "alpha": 0.05,
+ "power": 0.8
+}

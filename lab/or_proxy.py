@@ -22,6 +22,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -201,6 +202,11 @@ def main() -> None:
     res.mkdir(parents=True, exist_ok=True)
     a.log = res / "or_calls.jsonl"
     A = a
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import power
+    pr = power.require(what="openrouter proxy")
+    if pr is not None and pr["model"] not in a.models:
+        raise SystemExit(f"[power] REFUSED openrouter proxy: prereg model {pr['model']} not in LAB_MODELS")
     KEY = load_key()
     base_file = res / "or_baseline.json"
     if base_file.exists():

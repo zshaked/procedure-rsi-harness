@@ -1,0 +1,21 @@
+{
+ "id": "005-appworld-noise-t0",
+ "question": "Is temperature-0 run noise below 0.08 mean |diff| on the work-Mac model (calibration)?",
+ "model": "env:LAB_AGENT_MODEL",
+ "temperature": "0",
+ "expected_effect": 0.1,
+ "tasks": 10,
+ "seeds_per_task_per_arm": 3,
+ "task_sd": 0.0,
+ "noise_source": {
+  "runs": "appworld/runs.jsonl",
+  "tag_prefixes": [
+   "wm_noise_t0",
+   "wm_edit6_plain"
+  ],
+  "cell": "task_seed",
+  "note": "temperature-0 repeats on the work-Mac model; none exist yet"
+ },
+ "alpha": 0.05,
+ "power": 0.8
+}

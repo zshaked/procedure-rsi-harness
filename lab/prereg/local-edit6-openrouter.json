@@ -1,0 +1,22 @@
+{
+ "id": "local-edit6-openrouter",
+ "question": "Six-edit test on OpenRouter GLM at temperature 0 (resume of edit6_plain screen)",
+ "model": "z-ai/glm-5.3",
+ "temperature": "0",
+ "expected_effect": 0.1,
+ "tasks": 8,
+ "seeds_per_task_per_arm": 1,
+ "task_sd": 0.0,
+ "noise_source": {
+  "runs": "appworld/runs.jsonl",
+  "tag_prefixes": [
+   "temp0_r",
+   "edit6_plain"
+  ],
+  "cell": "task_seed",
+  "legacy_temperature": "0",
+  "note": "temperature-0 repeatability test, 2026-12-16, same model, AppWorld seed 100"
+ },
+ "alpha": 0.05,
+ "power": 0.8
+}

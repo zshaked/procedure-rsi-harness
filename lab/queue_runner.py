@@ -102,6 +102,20 @@ def main() -> None:
         jid, cmd, args = str(j.get("id", "")), j.get("cmd"), [str(x) for x in j.get("args", [])]
         if not jid or jid in done:
             continue
+        env = dict(os.environ)
+        if cmd in ALLOW and not j.get("zero_spend"):  # paid job: launch-time power check
+            sys.path.insert(0, str(repo / "lab"))
+            import power
+            pre = j.get("prereg")
+            if not pre or bad_arg(str(pre)) or not (repo / str(pre)).is_file():
+                print(f"[power] BLOCKED {jid}: paid job with no prereg file; not run, will recheck", flush=True)
+                continue
+            pr = power.check(json.loads((repo / str(pre)).read_text()))
+            print(f"[power] {jid}: MDE={pr['mde']} expected={pr.get('expected_effect')} -> {pr['reason']}", flush=True)
+            if not pr["launch"]:
+                print(f"[power] BLOCKED {jid}: not run, will recheck", flush=True)
+                continue
+            env["LAB_PREREG"] = str(pre)
         if cmd not in ALLOW or any(bad_arg(x) for x in args) or not ARG_RE.match(jid):
             rec = {"id": jid, "status": "refused", "why": "cmd not allowlisted or bad argument"}
         else:
@@ -109,7 +123,7 @@ def main() -> None:
             log.parent.mkdir(exist_ok=True)
             print(f"[{time.strftime('%H:%M')}] {jid}: {cmd} {' '.join(args)}", flush=True)
             with log.open("w") as fh:
-                rc = subprocess.run([a.python, str(repo / "lab" / ALLOW[cmd]), *args], cwd=repo,
+                rc = subprocess.run([a.python, str(repo / "lab" / ALLOW[cmd]), *args], cwd=repo, env=env,
                                     stdout=fh, stderr=subprocess.STDOUT).returncode
             rec = {"id": jid, "status": "ok" if rc == 0 else f"exit {rc}", "log": str(log)}
             if cmd != "export":

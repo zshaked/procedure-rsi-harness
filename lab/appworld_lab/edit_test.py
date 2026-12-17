@@ -32,6 +32,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 EDITS = {
     "docs": "Before calling any API for the first time, read its documentation with "
@@ -100,12 +101,18 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     a = ap.parse_args()
     _ensure_appworld()
+    if a.dry_run:
+        os.environ["LAB_DRY_RUN"] = "1"
+    import power
+    import llm
     if a.mode == "noise":
+        # the noise check runs at both temperatures; its prereg names the setting it relies on
+        power.require(model=llm.MODEL, what="edit_test noise")
         if a.dry_run:
-            os.environ["LAB_DRY_RUN"] = "1"
             import aw
             aw.agent.RUNS = aw.agent.RUNS / "dryrun"
         return noise(a)
+    power.require(model=llm.MODEL, temperature="0", what="edit_test edits")
     os.environ["LAB_AGENT_TEMPERATURE"] = "0"
     if a.dry_run:
         os.environ["LAB_DRY_RUN"] = "1"

@@ -78,6 +78,9 @@ def main() -> None:
         os.environ["LAB_DRY_RUN"] = "1"
     sys.path.insert(0, str(LAB / "appworld_lab"))
     import aw
+    import power
+    power.require(model=aw.llm.MODEL, temperature=power.temperature_label(aw.agent.AGENT_TEMP),
+                  what="variants")
     if a.dry_run:
         aw.agent.RUNS = aw.agent.RUNS / "dryrun"
     work = aw.agent.RUNS / "appworld" / "variants" / a.tag

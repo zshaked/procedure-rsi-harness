@@ -1,0 +1,23 @@
+{
+ "id": "004-appworld-variants-pilot",
+ "question": "Do harness variants proposed from evidence differ in AppWorld score from the plain agent?",
+ "model": "env:LAB_AGENT_MODEL",
+ "temperature": "default",
+ "expected_effect": 0.05,
+ "tasks": 30,
+ "seeds_per_task_per_arm": 2,
+ "task_sd": 0.0,
+ "noise_source": {
+  "runs": "appworld/runs.jsonl",
+  "tag_prefixes": [
+   "engine_pilot_base",
+   "engine_pilot_learn",
+   "plain_appworld"
+  ],
+  "cell": "task",
+  "legacy_temperature": "default",
+  "note": "plain-agent repeats from the OpenRouter engine pilot; counts only if the launch model matches"
+ },
+ "alpha": 0.05,
+ "power": 0.8
+}

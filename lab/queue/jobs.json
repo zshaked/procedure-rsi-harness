@@ -8,7 +8,8 @@
     "plan",
     "--base-tags",
     "rep_a,rep_b,rep_c"
-   ]
+   ],
+   "zero_spend": true
   },
   {
    "id": "002-smoke-3",
@@ -71,7 +72,8 @@
     "4",
     "--tag",
     "engine_pilot"
-   ]
+   ],
+   "prereg": "lab/prereg/004-appworld-variants-pilot.json"
   },
   {
    "id": "005-appworld-noise-t0",
@@ -87,7 +89,8 @@
     "6",
     "--tag",
     "wm_noise"
-   ]
+   ],
+   "prereg": "lab/prereg/005-appworld-noise-t0.json"
   },
   {
    "id": "006-appworld-edit6",
@@ -103,7 +106,8 @@
     "6",
     "--tag",
     "wm_edit6"
-   ]
+   ],
+   "prereg": "lab/prereg/006-appworld-edit6.json"
   }
  ]
 }

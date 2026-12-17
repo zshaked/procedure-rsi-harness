@@ -115,6 +115,22 @@ On tau2-bench, the benchmark's own LLM graders (semantic communicate checks, NL 
 routed through the lab proxy to `LAB_JUDGE_MODEL`. This differs from the official grader, and
 each record names the judge model in `grader_judge`.
 
+## Launch-time power check (`lab/power.py`)
+
+Every paid run needs a preregistration in `lab/prereg/<id>.json`, named by `LAB_PREREG` (path from
+the repo root). Fields: `model` (or `env:VAR`), `temperature` ("default" or "0"), `expected_effect`,
+`tasks`, `seeds_per_task_per_arm`, `alpha` (0.05), `power` (0.8), optional `task_sd`, and
+`noise_source` = logged runs under `LAB_RUNS_DIR` (`tag_prefixes`, `cell`, optional
+`legacy_temperature` for records written before the `temperature` field existed). The check uses
+only runs with the same model and temperature, needs >= 5 cells with repeats, and computes the
+paired-design MDE = (t(1-a/2) + t(power)) * sqrt(2 sigma^2 / seeds + task_sd^2) / sqrt(tasks).
+It refuses, and prints the MDE and the reason, when there is no measured noise or MDE > expected
+effect. Wired into `or_proxy.py` (startup, before the key is read), `variants.py`, `edit_test.py`,
+`appworld_lab/arms.py` (all arms but the zero-spend a2) and `queue_runner.py` (a job needs `prereg`
+or `"zero_spend": true`; a blocked job is skipped and rechecked next poll, not marked done).
+Exempt: dry runs (`LAB_DRY_RUN`), local models (`LAB_LOCAL`), analysis of logged data.
+`python lab/power.py audit` checks every queued job; `python lab/power.py check <prereg>` one file.
+
 ## Files
 
 | File | What it does |

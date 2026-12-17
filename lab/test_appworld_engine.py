@@ -94,6 +94,51 @@ def test_tau2_dry_args_never_leave_the_proxy():
         del os.environ["LAB_DRY_RUN"]
 
 
+def test_power_check_blocks_and_passes():
+    import os
+    import tempfile
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import power
+    old = {k: os.environ.pop(k, None) for k in ("LAB_RUNS_DIR", "LAB_DRY_RUN", "LAB_LOCAL", "LAB_PREREG")}
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "appworld").mkdir()
+            rows = [{"tag": "n_r", "task": f"t{i}", "seed": 1, "harness": "plain", "model": "m", "temperature": 0,
+                     "score": sc} for i in range(6) for sc in (0.5, 0.6)]
+            rows.append({"tag": "n_r", "task": "t0", "seed": 1, "harness": "plain", "model": "other", "score": 0.0})
+            (Path(d) / "appworld" / "runs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+            os.environ["LAB_RUNS_DIR"] = d
+            pre = {"id": "x", "model": "m", "temperature": "0", "expected_effect": 0.1, "tasks": 30,
+                   "seeds_per_task_per_arm": 1, "alpha": 0.05, "power": 0.8,
+                   "noise_source": {"tag_prefixes": ["n_r"]}}
+            r = power.check(pre)
+            assert r["launch"] and abs(r["sigma_run"] - 0.0707) < 1e-3 and r["mde"] < 0.1, r
+            assert not power.check({**pre, "expected_effect": 0.02})["launch"]          # MDE > effect
+            assert not power.check({**pre, "noise_source": None})["launch"]             # no noise source
+            assert not power.check({**pre, "temperature": "default"})["launch"]         # no matching runs
+            assert not power.check(pre, model="other")["launch"]                         # launch model differs
+            try:
+                power.require(model="m", temperature="0")
+                raise AssertionError("paid run without LAB_PREREG must be refused")
+            except SystemExit as e:
+                assert "REFUSED" in str(e)
+            os.environ["LAB_DRY_RUN"] = "1"
+            assert power.require() is None                                               # dry runs exempt
+    finally:
+        for k, v in old.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+
+
+def test_paid_jobs_have_prereg_or_zero_spend():
+    root = Path(__file__).resolve().parent.parent
+    for j in json.loads((root / "lab" / "queue" / "jobs.json").read_text())["jobs"]:
+        if j.get("prereg"):
+            pre = json.loads((root / j["prereg"]).read_text())
+            assert pre["id"] == j["id"] and pre["alpha"] == 0.05 and pre["power"] == 0.8 and pre["noise_source"]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
