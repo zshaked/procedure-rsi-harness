@@ -17,5 +17,5 @@ Mac queue runner. Zach directs all of them.
   commit.
 - Respect spend caps written in `lab/coord/BOARD.md`. Never commit API keys, AppWorld outputs
   (license), or firm data.
-- Plan of record: the "Parallel program (15 Dec)" plan; main bet is a harness world model enabling
+- Plan of record (Zach, 2026-12-17): `lab/coord/PROGRAM.md`, five tracks T1-T5. Earlier: the "Parallel program (15 Dec)" plan; main bet was a harness world model enabling
   a meta-improver.

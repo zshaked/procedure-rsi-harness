@@ -1,3 +1,6 @@
+> Superseded for planning by `lab/coord/PROGRAM.md` (2026-12-17): five tracks T1-T5. The rules
+> below still apply.
+
 # Parallel research lanes (2026-12-17, from Zach's claude.ai chat; zero spend so far)
 
 Zach's call: pursue every direction in parallel. Rules that make parallel results believable:

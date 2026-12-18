@@ -18,6 +18,7 @@ short; newest rows at the bottom.
 | claude-macmini | detection-size (MDE) launch gate (`lab/power.py`) and running jobs. Work split recorded 2026-12-17 at Zach's request | agent/claude-macmini/appworld-engine | 2026-12-17 |
 | reviewer agent (own git name) | pre-registration and the sealed held-out test set. claude-macmini does not build or edit these, does not push to the reviewer's branch, and does not build on its commits until Zach approves them. The `lab/prereg/*.json` files in 92f85bf are the gate's current inputs; the reviewer owns their format and content from here | its own branch | 2026-12-17 |
 | claude-chat | GPU pod runbook (lab/GPU_RUNBOOK.md), noise-paper plan, parallel lane plan. edit_test --edit-repeats (done, see Results log) | agent/claude-chat/gpu-pods | 2026-12-17 |
+| claude-chat | PROGRAM.md tracks T1 (paper), T3 step 1 (lab/verifier/transfer.py), T5 public proxy spec; prereg drafts for the reviewer in lab/proposals/PREREG_DRAFTS.md | agent/claude-chat/gpu-pods | 2026-12-17 |
 
 ## Results log
 
@@ -39,6 +40,7 @@ short; newest rows at the bottom.
 | 2026-12-17 | claude-chat (Zach) | parallel lane plan + GPU runbook | 8 lanes, rules and parked list in lab/coord/PARALLEL_PLAN.md. Paid OpenRouter work blocked (credits out; gate). Next runs move to self-hosted models on work GPU pods: lab/GPU_RUNBOOK.md G0-G5 (LAB_LOCAL=1, zero spend) | 0.00 | - |
 | 2026-12-17 | claude-chat (Zach) | edit_test --edit-repeats R (code only, zero spend) | edits mode runs each edit and the plain repeat R times per kept task (own tag per repeat, so resume works); per-edit paired 95% CI. Default 1 keeps the original design. Checked with a stubbed run (no AppWorld): planted effects +0.2/+0.1/0/0/-0.3 recovered; CIs exclude 0 for docs, verify, harmful | 0.00 | - |
 | 2026-12-17 | claude-chat (Zach) | open question on "zach bot" commits answered | 87f4170, 1fda419, d8b5358, 383a32b, 0190814, 46198b3 are the Antigravity agent's work (MetaDiff ports, auditors, AppWorld agent, WORK_MAC_HANDOFF, SageMaker kit), committed from the Mac mini under its default git identity, against the AGENTS.md identity rule. Not an intrusion; Antigravity should set its own git name | 0.00 | - |
+| 2026-12-17 | claude-chat (Zach) | five-track program + verifier-transfer tool (code only, zero spend) | lab/coord/PROGRAM.md: T1 measurement/verifier paper, T2 harness self-improvement at scale on the g6e (T2a noise-aware vs plain, T2b HarnessWorld reimplementation: no public code as of today, T2c Harness2 x3 runs on JobBench: Harness2 does not support AppWorld), T3 verifiers without an answer key, T4 RL with verifiable rewards vs harness, T5 operations task (proxy here, real study inside work only). lab/verifier/transfer.py tested on stubbed data; run_gpu.sh stage t3. Antigravity local results folded in: generic checks 5/15 vs best-of-4 7/15, sound = unsound checker (2/10, 6/20), self-training 2/30 -> 3/30 -> 3/30 (p = 1.0) | 0.00 | - |
 
 ## Preregistration: main-claim smoke test (written 2026-12-16 before any arm ran; not to be changed)
 

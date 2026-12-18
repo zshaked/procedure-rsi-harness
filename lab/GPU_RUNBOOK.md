@@ -162,6 +162,14 @@ requires. Nothing to run until G2 is in.
 differences exceed noise; the gate to pass is within-task signal, not pooled Spearman (BOARD,
 2026-12-16: pooled Spearman is confounded by task difficulty).
 
+### T3 step 1: verifier transfer (PROGRAM.md)
+
+After G2 (its train-split runs give the checklist), run `STAGES="t3" MODEL_PATH=... bash
+lab/gpu/run_gpu.sh`. It runs the plain agent on the dev split (2 seeds), then scores those runs
+with three verifiers (self-report, zero-shot judge, judge + train-derived checklist) and prints
+`t3_report.json`: AUROC and accept-a-failure / reject-a-success rates per verifier. Numbers only;
+paste it back with the G0-G2 summary.
+
 ## Preregistration
 
 The reviewer agent owns `lab/prereg/`. G1 and G2 are calibration and measurement (no arm

@@ -13,11 +13,12 @@
 #   PORT            default 8766
 #   VLLM_PY         python with vllm installed (default: python3)
 #   APPWORLD_PY     python with appworld installed (default: python3)
-#   STAGES          any of: g0 g1 g2 g3 (default "g0 g1 g2")
+#   STAGES          any of: g0 g1 g2 g3 t3 (default "g0 g1 g2"); t3 = verifier transfer (PROGRAM.md T3 step 1)
 #   VLLM_EXTRA      extra vllm serve flags (e.g. "--tensor-parallel-size 2 --max-model-len 65536")
 #   G2_SEEDS        default "100 101 102 103 104 105 106 107 108 109"
 #   G2_TASKS        default 30
 #   G3_REPEATS      default 7
+#   T3_DEV_SEEDS    default "100 101"  (plain runs on the dev split for the verifiers to judge)
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -31,6 +32,7 @@ VLLM_EXTRA="${VLLM_EXTRA:-}"
 G2_SEEDS="${G2_SEEDS:-100 101 102 103 104 105 106 107 108 109}"
 G2_TASKS="${G2_TASKS:-30}"
 G3_REPEATS="${G3_REPEATS:-7}"
+T3_DEV_SEEDS="${T3_DEV_SEEDS:-100 101}"
 
 export LAB_LOCAL=1
 export LAB_PROXY_URL="http://127.0.0.1:${PORT}"
@@ -78,7 +80,7 @@ if has g1; then
   "$APPWORLD_PY" lab/appworld_lab/edit_test.py --mode noise --noise-tasks 10 --repeats 3 \
     --tag gpu_noise_b1 --workers 1 2>&1 | tee "$LOGS/g1_b1.log"
 fi
-if has g1 || has g2 || has g3; then start_vllm batched; fi
+if has g1 || has g2 || has g3 || has t3; then start_vllm batched; fi
 if has g1; then
   echo "[gpu] G1 determinism, batched serving"
   "$APPWORLD_PY" lab/appworld_lab/edit_test.py --mode noise --noise-tasks 10 --repeats 3 \
@@ -99,6 +101,22 @@ if has g3; then
   echo "[gpu] G3 edit test, $G3_REPEATS repeats"
   "$APPWORLD_PY" lab/appworld_lab/edit_test.py --mode edits --edit-repeats "$G3_REPEATS" \
     --tag gpu_edit6 --workers 8 2>&1 | tee "$LOGS/g3.log"
+fi
+if has t3; then
+  echo "[gpu] T3: plain runs on the dev split, then three verifiers judge dev runs"
+  pids=()
+  for s in $T3_DEV_SEEDS; do
+    "$APPWORLD_PY" lab/appworld_lab/agent.py --split dev --seed "$s" --tag "gpu_dev_s$s" \
+      > "$LOGS/t3_dev_s$s.log" 2>&1 &
+    pids+=($!)
+  done
+  for p in "${pids[@]}"; do wait "$p" || true; done
+  "$APPWORLD_PY" lab/verifier/transfer.py checklist > "$LOGS/t3_checklist.log" 2>&1
+  for v in self_report judge checklist; do
+    "$APPWORLD_PY" lab/verifier/transfer.py score --verifier "$v" --splits dev --max-runs 2000 \
+      2>&1 | tee "$LOGS/t3_$v.log"
+  done
+  "$APPWORLD_PY" lab/verifier/transfer.py report | tee "$LAB_RUNS_DIR/t3_report.json"
 fi
 stop_vllm
 
