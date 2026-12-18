@@ -45,6 +45,21 @@ its limit, and apply it to an operations-style task.
 - Mac mini: local Ollama/MLX studies (Antigravity), analysis, coordination.
 - OpenRouter: out of credits; not needed for anything below.
 
+## What to run on work compute, in order (three runbooks, one order)
+
+| Order | What | Runbook | Track | Size |
+|---|---|---|---|---|
+| 1 | G0 smoke, G1 self-hosted determinism, G2 variance (30 tasks x 10 seeds) | `lab/GPU_RUNBOOK.md` (`lab/gpu/run_gpu.sh`) | T1 | ~420 AppWorld runs |
+| 1 (pods, in parallel) | 005 repeatability, 007 variance (40 x 5 x 2 temps) on the firm endpoint | `lab/WORK_COMPUTE_PODS.md` | T1 | 460 runs |
+| 2 | T3 step 1 verifier transfer (`STAGES="t3"`) | `lab/GPU_RUNBOOK.md` | T3 | dev split x 2 seeds + judge calls |
+| 3 | G3 edit test with repeats (`STAGES="g3"`) | `lab/GPU_RUNBOOK.md` | T2 prerequisite | ~350 runs |
+| 4 | R1-R4 sound-exec / self-HPO / level-2 / world model on the bundled 30 held-out Python tasks | `lab/GPU_RSI_RUNBOOK.md` (`lab/gpu_rsi/run_rsi_pod.sh`) | T1 verifier chapter, T4 pilot | see runbook |
+
+Note on R1-R4: with 30 held-out tasks, a paired full-solve comparison can only detect a difference
+of roughly 25 points or more. Run them to move the verifier chapter from 15 to 30 tasks at a
+larger model, not to settle small effects; a null there is "cannot tell". Use 5 seeds per arm
+where the runner allows it.
+
 ## Tracks
 
 ### T1. Measurement and verifier paper (ship first; 2-3 weeks)
