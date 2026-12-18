@@ -18,6 +18,7 @@ short; newest rows at the bottom.
 | claude-macmini | detection-size (MDE) launch gate (`lab/power.py`) and running jobs. Work split recorded 2026-12-17 at Zach's request | agent/claude-macmini/appworld-engine | 2026-12-17 |
 | reviewer agent (own git name) | pre-registration and the sealed held-out test set. claude-macmini does not build or edit these, does not push to the reviewer's branch, and does not build on its commits until Zach approves them. The `lab/prereg/*.json` files in 92f85bf are the gate's current inputs; the reviewer owns their format and content from here | its own branch | 2026-12-17 |
 | claude-chat | GPU pod runbook (lab/GPU_RUNBOOK.md), noise-paper plan, parallel lane plan. edit_test --edit-repeats (done, see Results log) | agent/claude-chat/gpu-pods | 2026-12-17 |
+| antigravity-macmini | SageMaker GPU pod RSI suite (`lab/gpu_rsi/` R1-R4, `lab/GPU_RSI_RUNBOOK.md`), CPU mock-verified only | agent/antigravity-macmini/gpu-pod-rsi | 2026-12-18 |
 
 ## Results log
 
