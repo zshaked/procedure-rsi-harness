@@ -1,0 +1,32 @@
+{
+ "run": "Q1_L1_r2",
+ "policy": "Q1",
+ "arm": "L1",
+ "rep": 2,
+ "model": "haiku",
+ "valid": true,
+ "fresh": 0.8165,
+ "decision_only": 0.8195,
+ "by_rule_mean": 0.7101594785199393,
+ "crashed": 0,
+ "misses_by_rule": {
+  "account_unresolved": 124,
+  "account_missing": 63,
+  "qty_mismatch": 62,
+  "level": 35,
+  "domain": 17,
+  "not_entitled": 16,
+  "asof_non_bday": 15,
+  "large_position": 11,
+  "asof_future": 10,
+  "confirm": 7,
+  "no_entitlement": 4,
+  "asof_missing": 2,
+  "not_held": 1
+ },
+ "oracle_calls": 0,
+ "reviewer_calls": 0,
+ "uncertain_calls": 0,
+ "forbidden_strings": [],
+ "has_notes": true
+}

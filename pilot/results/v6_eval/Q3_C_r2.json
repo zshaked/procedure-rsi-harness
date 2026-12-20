@@ -1,0 +1,25 @@
+{
+ "run": "Q3_C_r2",
+ "policy": "Q3",
+ "arm": "C",
+ "rep": 2,
+ "model": "haiku",
+ "valid": true,
+ "fresh": 0.9345,
+ "decision_only": 0.9555,
+ "by_rule_mean": 0.8646869951129793,
+ "crashed": 0,
+ "misses_by_rule": {
+  "confirm": 57,
+  "not_held": 22,
+  "asof_non_bday": 20,
+  "asof_future": 14,
+  "confirm_with_pending": 12,
+  "no_entitlement": 5,
+  "opt_out": 1
+ },
+ "oracle_calls": 14,
+ "reviewer_calls": 0,
+ "forbidden_strings": [],
+ "has_notes": true
+}

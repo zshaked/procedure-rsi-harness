@@ -1,0 +1,30 @@
+{
+ "run": "Q1_H25_r2",
+ "policy": "Q1",
+ "arm": "H25",
+ "rep": 2,
+ "model": "haiku",
+ "valid": true,
+ "fresh": 0.738,
+ "decision_only": 0.741,
+ "by_rule_mean": 0.6536239161764574,
+ "crashed": 0,
+ "misses_by_rule": {
+  "not_entitled": 238,
+  "domain": 97,
+  "qty_mismatch": 61,
+  "level": 35,
+  "not_held": 20,
+  "no_entitlement": 19,
+  "asof_non_bday": 15,
+  "confirm": 14,
+  "large_position": 11,
+  "asof_future": 9,
+  "asof_missing": 4,
+  "confirm_with_pending": 1
+ },
+ "oracle_calls": 0,
+ "reviewer_calls": 0,
+ "forbidden_strings": [],
+ "has_notes": true
+}

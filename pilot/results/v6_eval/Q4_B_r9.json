@@ -1,0 +1,20 @@
+{
+ "run": "Q4_B_r9",
+ "policy": "Q4",
+ "arm": "B",
+ "rep": 9,
+ "model": "haiku",
+ "valid": true,
+ "fresh": 0.9955,
+ "decision_only": 0.9955,
+ "by_rule_mean": 0.9906343214412107,
+ "crashed": 0,
+ "misses_by_rule": {
+  "no_entitlement": 6,
+  "domain": 3
+ },
+ "oracle_calls": 0,
+ "reviewer_calls": 2,
+ "forbidden_strings": [],
+ "has_notes": true
+}

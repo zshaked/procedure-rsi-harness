@@ -1,0 +1,154 @@
+{
+ "mail_share_by_family": {
+  "Who may ask (authorization)": 0.418,
+  "Missing or unclear details": 0.26525,
+  "Escalation triggers": 0.087,
+  "The figure itself (confirm / pending / not held)": 0.22975
+ },
+ "approaches": [
+  {
+   "approach": "Opus, 25 cases",
+   "runs": 6,
+   "fresh": 0.8556666666666667,
+   "Who may ask (authorization)": 26.083333333333332,
+   "Missing or unclear details": 58.416666666666664,
+   "Escalation triggers": 9.75,
+   "The figure itself (confirm / pending / not held)": 50.083333333333336
+  },
+  {
+   "approach": "Opus, 25 cases + 15 Qs (policy-first)",
+   "runs": 6,
+   "fresh": 0.9605,
+   "Who may ask (authorization)": 19.5,
+   "Missing or unclear details": 0.0,
+   "Escalation triggers": 0.75,
+   "The figure itself (confirm / pending / not held)": 19.25
+  },
+  {
+   "approach": "Opus, 25 cases + 15 Qs (spec once)",
+   "runs": 6,
+   "fresh": 0.9526666666666667,
+   "Who may ask (authorization)": 17.25,
+   "Missing or unclear details": 1.3333333333333333,
+   "Escalation triggers": 1.1666666666666667,
+   "The figure itself (confirm / pending / not held)": 27.75
+  },
+  {
+   "approach": "Opus, 25 cases + 15 Qs (verifier first)",
+   "runs": 6,
+   "fresh": 0.9538333333333333,
+   "Who may ask (authorization)": 10.333333333333334,
+   "Missing or unclear details": 0.6666666666666666,
+   "Escalation triggers": 2.0833333333333335,
+   "The figure itself (confirm / pending / not held)": 33.25
+  },
+  {
+   "approach": "Sonnet, 25 cases + 15 random Qs",
+   "runs": 6,
+   "fresh": 0.9266666666666667,
+   "Who may ask (authorization)": 19.583333333333332,
+   "Missing or unclear details": 1.6666666666666667,
+   "Escalation triggers": 7.583333333333333,
+   "The figure itself (confirm / pending / not held)": 44.333333333333336
+  },
+  {
+   "approach": "Sonnet, 25 cases + 15 Qs",
+   "runs": 12,
+   "fresh": 0.9580000000000001,
+   "Who may ask (authorization)": 13.708333333333334,
+   "Missing or unclear details": 3.375,
+   "Escalation triggers": 2.9166666666666665,
+   "The figure itself (confirm / pending / not held)": 22.25
+  },
+  {
+   "approach": "Sonnet, 25 cases + 15 Qs (robust)",
+   "runs": 6,
+   "fresh": 0.9531666666666666,
+   "Who may ask (authorization)": 8.0,
+   "Missing or unclear details": 5.75,
+   "Escalation triggers": 5.666666666666667,
+   "The figure itself (confirm / pending / not held)": 27.583333333333332
+  },
+  {
+   "approach": "Sonnet, 25 cases + 15 planned Qs",
+   "runs": 12,
+   "fresh": 0.9510833333333334,
+   "Who may ask (authorization)": 12.916666666666666,
+   "Missing or unclear details": 2.9166666666666665,
+   "Escalation triggers": 5.083333333333333,
+   "The figure itself (confirm / pending / not held)": 28.166666666666668
+  },
+  {
+   "approach": "Haiku, 25 cases",
+   "runs": 4,
+   "fresh": 0.8572500000000001,
+   "Who may ask (authorization)": 23.25,
+   "Missing or unclear details": 63.375,
+   "Escalation triggers": 9.25,
+   "The figure itself (confirm / pending / not held)": 46.875
+  },
+  {
+   "approach": "Haiku, 25 cases + 15 Qs",
+   "runs": 4,
+   "fresh": 0.923,
+   "Who may ask (authorization)": 14.375,
+   "Missing or unclear details": 11.375,
+   "Escalation triggers": 1.875,
+   "The figure itself (confirm / pending / not held)": 49.375
+  },
+  {
+   "approach": "Haiku, 1,600 archive",
+   "runs": 4,
+   "fresh": 0.981125,
+   "Who may ask (authorization)": 0.75,
+   "Missing or unclear details": 3.0,
+   "Escalation triggers": 5.875,
+   "The figure itself (confirm / pending / not held)": 9.25
+  },
+  {
+   "approach": "Haiku, 1,600 archive + reviewer",
+   "runs": 4,
+   "fresh": 0.9745,
+   "Who may ask (authorization)": 4.25,
+   "Missing or unclear details": 1.625,
+   "Escalation triggers": 10.0,
+   "The figure itself (confirm / pending / not held)": 9.625
+  },
+  {
+   "approach": "Haiku, 1,600 archive + 15 Qs",
+   "runs": 4,
+   "fresh": 0.984125,
+   "Who may ask (authorization)": 0.75,
+   "Missing or unclear details": 2.5,
+   "Escalation triggers": 8.25,
+   "The figure itself (confirm / pending / not held)": 4.375
+  },
+  {
+   "approach": "Haiku, 1,600 archive + 15 Qs + list",
+   "runs": 4,
+   "fresh": 0.98375,
+   "Who may ask (authorization)": 0.75,
+   "Missing or unclear details": 2.0,
+   "Escalation triggers": 4.875,
+   "The figure itself (confirm / pending / not held)": 8.625
+  },
+  {
+   "approach": "Haiku, 125 cases (one shot)",
+   "runs": 4,
+   "fresh": 0.934625,
+   "Who may ask (authorization)": 18.75,
+   "Missing or unclear details": 11.375,
+   "Escalation triggers": 12.5,
+   "The figure itself (confirm / pending / not held)": 22.75
+  },
+  {
+   "approach": "Haiku, 25 cases + loop on 100 labeled",
+   "runs": 4,
+   "fresh": 0.920625,
+   "Who may ask (authorization)": 17.375,
+   "Missing or unclear details": 6.25,
+   "Escalation triggers": 9.25,
+   "The figure itself (confirm / pending / not held)": 46.5
+  }
+ ]
+}

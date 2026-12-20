@@ -8,6 +8,7 @@ short; newest rows at the bottom.
 | Account | Cap | Spent | As of |
 |---|---|---|---|
 | OpenRouter (lab pilot) | $30 total | $24.54 | 2026-12-15 |
+| Google / Gemini (trip lanes L3, L4) | $60 total ($20 L3, $40 L4); $90 more held in reserve, unassigned | see `spend_ledger.csv` | 2026-12-20 |
 
 ## Claimed
 
@@ -20,6 +21,7 @@ short; newest rows at the bottom.
 | claude-chat | GPU pod runbook (lab/GPU_RUNBOOK.md), noise-paper plan, parallel lane plan. edit_test --edit-repeats (done, see Results log) | agent/claude-chat/gpu-pods | 2026-12-17 |
 | claude-chat | PROGRAM.md tracks T1 (paper), T3 step 1 (lab/verifier/transfer.py), T5 public proxy spec; prereg drafts for the reviewer in lab/proposals/PREREG_DRAFTS.md | agent/claude-chat/gpu-pods | 2026-12-17 |
 | antigravity-macmini | SageMaker GPU pod RSI suite (`lab/gpu_rsi/` R1-R4, `lab/GPU_RSI_RUNBOOK.md`), CPU mock-verified only | agent/antigravity-macmini/gpu-pod-rsi | 2026-12-18 |
+| claude-chat | Trip program: `lab/coord/TRIP_PROGRAM.md` (lanes L1-L5, plan of record during the trip), `pilot/PREREG_X1R.md` (method, bars fixed), `lab/coord/spend_gate.py` | agent/claude-chat/trip-program | 2026-12-20 |
 
 ## Results log
 

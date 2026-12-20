@@ -1,0 +1,66 @@
+{
+ "policy": "Q2",
+ "part1": {
+  "hand|1600": {
+   "decision_accuracy": 0.976,
+   "by_rule": 0.9259864798577474
+  },
+  "raw|1600": {
+   "decision_accuracy": 0.7805,
+   "by_rule": 0.7120925570309302
+  },
+  "latent_unsup|1600": {
+   "decision_accuracy": 0.7825,
+   "by_rule": 0.705056843222737
+  },
+  "text|1600": {
+   "decision_accuracy": 0.4455,
+   "by_rule": 0.46147303922313626
+  },
+  "latent_sup|1600": {
+   "decision_accuracy": 0.6305,
+   "by_rule": 0.6282871230543966
+  },
+  "hand|4000": {
+   "decision_accuracy": 0.9905,
+   "by_rule": 0.9766631099269344
+  },
+  "raw|4000": {
+   "decision_accuracy": 0.7935,
+   "by_rule": 0.7498272680600192
+  },
+  "latent_unsup|4000": {
+   "decision_accuracy": 0.8165,
+   "by_rule": 0.7428449796117995
+  },
+  "text|4000": {
+   "decision_accuracy": 0.4735,
+   "by_rule": 0.4778403742424695
+  },
+  "latent_sup|4000": {
+   "decision_accuracy": 0.6465,
+   "by_rule": 0.6267693310258001
+  }
+ },
+ "part2": {
+  "runs": [
+   "Q2_H25_r1",
+   "Q2_H25_r2"
+  ],
+  "n_errors": 130.0,
+  "n_rules": 9.0,
+  "decision_pair|ami": 0.8001594701116888,
+  "decision_pair|purity": 0.7086416805920267,
+  "decision_pair|groups": 6.0,
+  "hand|ami": 0.637522807430474,
+  "hand|purity": 0.7178920983528289,
+  "raw|ami": 0.4735059390664115,
+  "raw|purity": 0.5648126044402004,
+  "latent_unsup|ami": 0.4194411183101163,
+  "latent_unsup|purity": 0.5380759131057532,
+  "latent_sup|ami": 0.4716956017530877,
+  "latent_sup|purity": 0.5944736213893531,
+  "text|ami": 0.1532459628128614,
+  "text|purity": 0.4182382430174266
+ }
+}

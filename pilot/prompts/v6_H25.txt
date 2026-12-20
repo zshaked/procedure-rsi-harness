@@ -1,0 +1,1 @@
+History only. There is no operator to ask (no oracle.py). Write procedure.py early and improve it iteratively with harness.py.

@@ -1,0 +1,8 @@
+{
+  "note": "Trip caps in USD (TRIP_PROGRAM.md section 3). Google credits: $150 total, $90 held in reserve for the post-trip confirmatory run and not assigned to any lane. Only Zach changes this file.",
+  "trip_total": 60,
+  "lanes": {
+    "L3": 20,
+    "L4": 40
+  }
+}

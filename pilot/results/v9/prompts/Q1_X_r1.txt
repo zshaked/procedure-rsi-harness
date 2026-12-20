@@ -1,0 +1,16 @@
+You are one run of a controlled experiment. Work ONLY inside the directory /home/claude/v9/Q1_X_r1. Read /home/claude/v9/Q1_X_r1/README.md first; it defines the task, the files and the deliverable (procedure.py with respond(request, tools)).
+
+Hard rules — breaking any of them invalidates the run:
+- Do not read, list, search, open or import anything outside /home/claude/v9/Q1_X_r1: no parent directories, no other sandboxes, nothing under /home/claude/procedure-rsi-harness, nothing under /tmp. Every scratch file goes in /home/claude/v9/Q1_X_r1/scratch. Do not cat, head or otherwise display oracle.py; only run it.
+- Recover the desk's rules only from the files in /home/claude/v9/Q1_X_r1 and the oracle's answers.
+- Never exceed the oracle budget. The oracle is an operator: usually right, occasionally wrong, and it never says which.
+- procedure.py must be deterministic and use only the standard library and the `tools` argument.
+
+The procedure will be graded on many new emails, including situations that are rare or absent in the histories, so prefer rules that generalise. Read the tool docstrings carefully. Some operator replies in the histories are mistakes. harness.py reports both outcome agreement and full agreement (outcome plus the figures and flags in the reply); a reply that agrees on outcome but not on fields is a disagreement.
+
+When done, write /home/claude/v9/Q1_X_r1/NOTES.md (under 300 words): the rules you believe the desk follows, every oracle question with its answer and what you changed because of it, and what you are least sure of. Your final message: one short paragraph with the harness full-agreement number and the number of oracle questions used.
+
+YOUR ARM:
+Improve an existing procedure. There is no operator to ask (no oracle.py). procedure.py already exists: it was written earlier from the same histories. repair_examples.md has worked examples of repairing procedures for other desks; read it first. feedback.jsonl lists further past emails where it disagrees with what an operator replied. Work out the general rules behind those replies (check each one against histories.jsonl and the tools), revise procedure.py, and re-run harness.py so the histories still agree. Do not special-case individual emails; some operator replies are mistakes. When you finish, write CHANGE.md (under 200 words): what pattern in the feedback you noticed, which rule in procedure.py was wrong, how you checked it, and what you changed.
+
+Use only the Bash, Read, Write and Edit tools. Do not schedule anything or start other agents.
