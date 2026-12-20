@@ -633,6 +633,10 @@ def compute_2x2_evaluation_matrix(
 # ---------------------------------------------------------------------------
 
 
+class RolloutIdentityError(RuntimeError):
+    """Invalid transport conditions must abort before episode scoring."""
+
+
 class VLLMRolloutClient:
     """Loopback-only OpenAI-compatible vLLM client with dynamic LoRA adapter loading."""
 
@@ -674,10 +678,7 @@ class VLLMRolloutClient:
                 err_txt = exc.read().decode("utf-8", errors="replace")[:300]
                 last_err = f"HTTP {exc.code}: {err_txt}"
                 if exc.code == 400 and "seed" in payload and "seed" in err_txt.lower():
-                    payload = dict(payload)
-                    payload.pop("seed", None)
-                    data = json.dumps(payload).encode("utf-8")
-                    continue
+                    raise RolloutIdentityError("Server rejected the requested decoding seed") from exc
                 if exc.code in (400, 404):
                     break
             except (urllib.error.URLError, OSError, TimeoutError) as exc:
@@ -717,6 +718,8 @@ class VLLMRolloutClient:
         t0 = time.perf_counter()
         body = self._post_json("/v1/chat/completions", payload)
         elapsed = time.perf_counter() - t0
+        if body.get("model") != use_model:
+            raise RolloutIdentityError("Response model identity differs from requested model")
         choice0 = (body.get("choices") or [{}])[0]
         msg = choice0.get("message") or {}
         text = str(msg.get("content") or "")
@@ -737,12 +740,14 @@ class VLLMRolloutClient:
         except Exception:
             pass
         try:
-            self._post_json(
+            response = self._post_json(
                 "/v1/load_lora_adapter",
                 {"lora_name": lora_name, "lora_path": str(lora_path.resolve())},
                 timeout=60.0,
             )
-            return True
+            return (isinstance(response, dict) and not response.get("error")
+                    and response.get("success") is not False
+                    and response.get("status") not in ("error", "failed"))
         except Exception:
             return False
 
@@ -1072,6 +1077,8 @@ class AppWorldGRPOEnv:
                     messages.append({"role": "user", "content": f"Output:\n```\n{obs_s}\n```"})
                     if world.task_completed():
                         break
+            except RolloutIdentityError:
+                raise
             except Exception as exc:
                 err_msg = f"{type(exc).__name__}: {str(exc)[:200]}"
 
@@ -1747,8 +1754,9 @@ def run_grpo_t4_pipeline(
                         lora_alias = "grpo_rl_live"
                         ok = client.load_lora_adapter(lora_alias, adapter_dir)
                         hot_reload_supported = ok
-                        if ok:
-                            current_policy_model = lora_alias
+                        if not ok:
+                            raise RuntimeError(f"LoRA adapter load failed at update {update_step}")
+                        current_policy_model = lora_alias
                 else:
                     loss_stats = _simulate_dry_grpo_update(batch_trajs, cfg=cfg, step_idx=update_step)
 
@@ -1781,9 +1789,12 @@ def run_grpo_t4_pipeline(
     if trainer is not None:
         final_adapter = trainer.save_adapter("lora_adapter_final")
         if isinstance(client, VLLMRolloutClient):
-            if client.load_lora_adapter("grpo_rl_final", final_adapter):
-                rl_eval_model = "grpo_rl_final"
-                hot_reload_supported = True
+            if not client.load_lora_adapter("grpo_rl_final", final_adapter):
+                raise RuntimeError("Final LoRA adapter load failed before evaluation")
+            rl_eval_model = "grpo_rl_final"
+            hot_reload_supported = True
+        if rl_eval_model == served_name:
+            raise RuntimeError("Final LoRA adapter aliases the base model")
 
     # ---- Exact T4 2x2 Held-Out Evaluation Matrix ----
     if cfg.env == "code_bundle":

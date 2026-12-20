@@ -37,6 +37,7 @@ import run_r3_level2 as R3  # noqa: E402
 import run_r4_world_model as R4  # noqa: E402
 import sound_harness as SH  # noqa: E402
 import summarize_rsi as SUM  # noqa: E402
+import tasks_powered_100 as TP100  # noqa: E402
 
 
 def test_preflight_zero_fn_and_disjointness() -> None:
@@ -212,6 +213,28 @@ def test_summarize_and_fail_closed_leak_guard(tmp_runs: Path) -> None:
         assert viols, f"Leak guard FAILED to catch: {sample}"
 
 
+def test_fresh70_and_disjoint_calibration() -> None:
+    fresh = TP100.get_test_split("fresh70")
+    t30 = TP100.get_test_split("test30")
+    assert len(fresh) == 70
+    assert sum(len(t.hidden_tests) for t in fresh) == 490
+    assert {t.task_id for t in fresh}.isdisjoint({t.task_id for t in t30})
+    assert {t.task_id for t in fresh}.isdisjoint({t.task_id for t in TP100.TRAIN_30})
+    tbl = TP100.compute_split_mde_table()
+    assert "fresh70" in tbl and tbl["fresh70"]["n_tasks"] == 70
+
+    # Calibration overlap MUST raise ValueError
+    try:
+        R1._resolve_calib_tasks("test30", list(t30))
+        raise AssertionError("Expected overlap ValueError for test30 vs test30")
+    except ValueError as exc:
+        assert "overlaps" in str(exc).lower()
+
+    # Disjoint calibration (test30 calibrating fresh70, or train30 calibrating test30) succeeds
+    assert len(R1._resolve_calib_tasks("test30", list(fresh))) == 30
+    assert len(R2._resolve_calib_tasks("train30", list(fresh))) == 30
+
+
 def test_shell_launcher_syntax() -> None:
     launcher = GPU_RSI_DIR / "run_rsi_pod.sh"
     assert launcher.is_file()
@@ -220,6 +243,7 @@ def test_shell_launcher_syntax() -> None:
 
 def main() -> int:
     test_preflight_zero_fn_and_disjointness()
+    test_fresh70_and_disjoint_calibration()
     with tempfile.TemporaryDirectory(prefix="gpu_rsi_suite_") as td:
         runs = Path(td)
         test_r1_mock_and_resume(runs)

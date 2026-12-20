@@ -37,7 +37,8 @@
 #   VLLM_EXTRA         extra vllm flags (e.g. "--tensor-parallel-size 2 --max-model-len 16384")
 #   LAB_RUNS_DIR       outside the repo (default: $HOME/lab_runs)
 #   POD_NO_THINK       1 (default, appends Qwen3 /no_think) or 0
-#   TEST_SPLIT         held-out code_bundle split: "powered100" (default), "test30", or "core15"
+#   TEST_SPLIT         held-out code_bundle split: "fresh70" (default, 70 brand-new tasks), "powered100", "test30", or "core15"
+#   CALIB_SPLIT        strictly disjoint MDE calibration split: "train30" (default), "test30", or "core15"
 #   R2_MAX_GEN         number of Self-HPO LoRA generations (default: 3)
 #   R2_EPOCHS          LoRA epochs per generation (default: 2)
 #   R2_LR              LoRA learning rate (default: 2e-4)
@@ -72,7 +73,8 @@ SERVE_GPUS="${SERVE_GPUS:-0,1,2,3}"
 TRAIN_GPUS="${TRAIN_GPUS:-4,5,6,7}"
 VLLM_EXTRA="${VLLM_EXTRA:-}"
 POD_NO_THINK="${POD_NO_THINK:-1}"
-TEST_SPLIT="${TEST_SPLIT:-powered100}"
+TEST_SPLIT="${TEST_SPLIT:-fresh70}"
+CALIB_SPLIT="${CALIB_SPLIT:-train30}"
 R2_MAX_GEN="${R2_MAX_GEN:-3}"
 R2_EPOCHS="${R2_EPOCHS:-2}"
 R2_LR="${R2_LR:-2e-4}"
@@ -102,6 +104,25 @@ export LAB_BUDGET_USD=0
 export POD_NO_THINK="$POD_NO_THINK"
 export HF_HUB_OFFLINE=1
 export TRANSFORMERS_OFFLINE=1
+# Bind checkpoints to local model weight fingerprint & suite git revision (fail-closed resume identity)
+if [ -z "${RSI_MODEL_REVISION:-}" ]; then
+  RSI_MODEL_REVISION="$("$TRAIN_PY" -c "import hashlib, os, sys; p = sys.argv[1]; h = hashlib.sha256();
+for fn in ('config.json', 'tokenizer_config.json', 'generation_config.json', 'model.safetensors.index.json'):
+    fp = os.path.join(p, fn)
+    if os.path.isfile(fp):
+        h.update(fn.encode()); h.update(open(fp, 'rb').read())
+for fn in sorted(os.listdir(p)):
+    fp = os.path.join(p, fn)
+    if os.path.isfile(fp):
+        st = os.stat(fp)
+        h.update(f'{fn}:{st.st_size}:{int(st.st_mtime)}'.encode())
+print(h.hexdigest()[:16])" "$MODEL_PATH" 2>/dev/null || basename "$MODEL_PATH")"
+fi
+if [ -z "${RSI_SUITE_REVISION:-}" ]; then
+  RSI_SUITE_REVISION="$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+fi
+export RSI_MODEL_REVISION
+export RSI_SUITE_REVISION
 
 LOGS="$LAB_RUNS_DIR/rsi_pod/logs"
 mkdir -p "$LOGS"
@@ -211,7 +232,7 @@ if has r1; then
   echo "[rsi-pod] Stage R1: 5 compute-matched arms on TEST_SPLIT=${TEST_SPLIT}"
   "$TRAIN_PY" lab/gpu_rsi/run_r1_sound_exec.py \
     --runs-dir "$LAB_RUNS_DIR" --model "$SERVED_NAME" --port "$PORT" \
-    --test-split "$TEST_SPLIT" \
+    --test-split "$TEST_SPLIT" --calib-split "$CALIB_SPLIT" \
     2>&1 | tee "$LOGS/r1.log"
 fi
 
@@ -222,7 +243,7 @@ if has r2; then
 
   "$TRAIN_PY" lab/gpu_rsi/run_r2_self_hpo.py \
     --phase eval --gen 0 --runs-dir "$LAB_RUNS_DIR" --served-name "$SERVED_NAME" --port "$PORT" \
-    --test-split "$TEST_SPLIT" \
+    --test-split "$TEST_SPLIT" --calib-split "$CALIB_SPLIT" \
     2>&1 | tee "$LOGS/r2_eval_gen0.log"
   "$TRAIN_PY" lab/gpu_rsi/run_r2_self_hpo.py \
     --phase harvest --gen 0 --runs-dir "$LAB_RUNS_DIR" --served-name "$SERVED_NAME" --port "$PORT" \

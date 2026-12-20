@@ -309,11 +309,8 @@ class VLLMClient:
             except urllib.error.HTTPError as exc:
                 err_txt = exc.read().decode("utf-8", errors="replace")[:300]
                 last_err = f"HTTP {exc.code}: {err_txt}"
-                # Retry without `seed` once if a server rejects that optional field
                 if exc.code == 400 and "seed" in payload and "seed" in err_txt.lower():
-                    payload.pop("seed", None)
-                    data = json.dumps(payload).encode("utf-8")
-                    continue
+                    raise RuntimeError("Server rejected the requested decoding seed") from exc
             except (urllib.error.URLError, OSError, TimeoutError) as exc:
                 last_err = str(exc)
             time.sleep(min(10.0, 2.0 * (attempt + 1)))
@@ -322,6 +319,8 @@ class VLLMClient:
             raise RuntimeError(f"vLLM call failed on {self.base_url} ({use_model}): {last_err}")
 
         elapsed = time.perf_counter() - t0
+        if body.get("model") != use_model:
+            raise RuntimeError("Response model identity differs from requested model")
         choices = body.get("choices") or [{}]
         choice0 = choices[0] if isinstance(choices[0], dict) else {}
         msg = choice0.get("message") or {}
@@ -370,7 +369,8 @@ class MockPodClient:
     """Deterministic zero-GPU mock client for CPU verification of R1, R2, R3."""
 
     def __init__(self, tasks: tuple[BenchmarkTask, ...] | list[BenchmarkTask] | None = None) -> None:
-        all_tasks = list(tasks) if tasks is not None else list(TEST_30) + list(TRAIN_30)
+        base_test = list(TEST_100) if TEST_100 else list(TEST_30)
+        all_tasks = list(tasks) if tasks is not None else base_test + list(TRAIN_30)
         self._by_fn: dict[str, BenchmarkTask] = {t.function_name: t for t in all_tasks}
         self._idx_by_fn: dict[str, int] = {t.function_name: i for i, t in enumerate(all_tasks)}
         self.calls: list[dict[str, Any]] = []
@@ -380,7 +380,7 @@ class MockPodClient:
         if m and m.group(1) in self._by_fn:
             return self._by_fn[m.group(1)]
         for fn, task in self._by_fn.items():
-            if f"`{fn}`" in prompt or f"def {fn}(" in prompt:
+            if f"`{fn}`" in prompt or f"def {fn}(" in prompt or f"{fn}(" in prompt:
                 return task
         return None
 
@@ -1480,7 +1480,7 @@ def run_strict_preflight(
     """Enforce zero train/test overlap AND 0.0%-FN soundness on Train-30 + selected test split."""
     overlap = assert_zero_train_test_overlap()
     report: dict[str, Any] = {"splits": overlap, "test_split": test_split}
-    if test_split == "powered100":
+    if test_split in ("fresh70", "powered100"):
         p100_disj = assert_powered_100_disjointness()
         report["powered_100_disjointness"] = p100_disj
     if check_train:
@@ -2314,7 +2314,7 @@ def run_sound_exec_task_agnostic_arm(
             pivots += 1
             repair_prompt = (
                 "### CLEAN-SLATE ANTI-ANCHORING SYNTHESIS (TASK-AGNOSTIC CHECKS)\n"
-                "Write a fresh Python implementation from scratch fixing the runtime/immutability/determinism failure below.\n\n"
+                f"Implement the Python function `{task.function_name}` from scratch fixing the runtime/immutability/determinism failure below.\n\n"
                 f"### Failure Post-Mortem\n{report}\n\n"
                 f"### Specification\n{task.public_spec}\n\n"
                 "Output ONLY a single complete Python code block (` ```python ... ``` `)."
@@ -2498,7 +2498,7 @@ def run_sound_exec_mbr_arm(
             pivots += 1
             repair_prompt = (
                 "### CLEAN-SLATE ANTI-ANCHORING SYNTHESIS\n"
-                "Write a fresh, clean Python implementation from scratch. DO NOT repeat the failure "
+                f"Implement the Python function `{task.function_name}` cleanly from scratch. DO NOT repeat the failure "
                 "documented in the post-mortem below.\n"
                 "1. Follow EVERY numbered rule in the Specification (validation order, contradiction flagging, "
                 "inclusive/exclusive boundaries, tie-breaking, rounding).\n"

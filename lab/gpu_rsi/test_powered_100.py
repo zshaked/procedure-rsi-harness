@@ -42,6 +42,7 @@ def test_split_structure_and_disjointness() -> None:
     assert len(P100.POWERED_70) == 70
     assert len(P100.get_test_split("core15")) == 15
     assert len(P100.get_test_split("test30")) == 30
+    assert len(P100.get_test_split("fresh70")) == 70
     assert len(P100.get_test_split("powered100")) == 100
 
     total_hidden = sum(len(t.hidden_tests) for t in P100.TEST_100)
@@ -146,6 +147,9 @@ def test_powered100_cli_mock_smoke_and_leak_guard() -> None:
         assert r1_sum["arms"]["plain"]["n_tasks"] == 100
         assert r1_sum["core_15_subset"]["plain"]["n_tasks"] == 15
         assert r1_sum["test_30_subset"]["plain"]["n_tasks"] == 30
+        assert r1_sum["fresh_70_subset"]["plain"]["n_tasks"] == 70
+        assert r1_sum["pre_run_mde"]["calibration_split"] == "train30"
+        assert r1_sum["pre_run_mde"]["calibration_disjoint_from_eval"] is True
         assert r1_sum["pre_run_mde"]["n_tasks_total"] == 100
         assert r1_sum["pre_run_mde"]["pass_at_1_mde"]["measured_base_repeats"]["cells_with_repeats"] == 5
 
@@ -231,8 +235,11 @@ def test_launcher_shell_syntax_and_test_split_wiring() -> None:
     subprocess.run(["bash", "-n", str(launcher)], check=True)
     text = launcher.read_text(encoding="utf-8")
     for token in (
-        'TEST_SPLIT="${TEST_SPLIT:-powered100}"',
+        'TEST_SPLIT="${TEST_SPLIT:-fresh70}"',
+        'CALIB_SPLIT="${CALIB_SPLIT:-train30}"',
         '--test-split "$TEST_SPLIT"',
+        '--calib-split "$CALIB_SPLIT"',
+        "RSI_MODEL_REVISION",
         "test_split='${TEST_SPLIT}'",
     ):
         assert token in text, f"Expected token {token!r} in run_rsi_pod.sh"

@@ -49,7 +49,7 @@ from tasks_bundle import (  # noqa: E402
     BenchmarkTask,
 )
 
-TEST_SPLIT_CHOICES: tuple[str, ...] = ("core15", "test30", "powered100")
+TEST_SPLIT_CHOICES: tuple[str, ...] = ("core15", "test30", "fresh70", "powered100")
 
 # Exact one-sided t quantiles for df=1..30 at p=0.975 (alpha=0.05 two-sided) and p=0.80 (power=0.80)
 _T975: tuple[float, ...] = (
@@ -187,8 +187,8 @@ def compute_split_mde_table(
     alpha: float = 0.05,
     power: float = 0.80,
 ) -> dict[str, dict[str, Any]]:
-    """Compare exact paired binary MDE across `core15` (n=15), `test30` (n=30), and `powered100` (n=100)."""
-    splits = (("core15", 15), ("test30", 30), ("powered100", 100))
+    """Compare exact paired binary MDE across `core15` (n=15), `test30` (n=30), `fresh70` (n=70), and `powered100` (n=100)."""
+    splits = (("core15", 15), ("test30", 30), ("fresh70", 70), ("powered100", 100))
     table: dict[str, dict[str, Any]] = {}
     for name, n in splits:
         by_sd: dict[str, float] = {}
@@ -202,15 +202,16 @@ def compute_split_mde_table(
             "mcnemar_b0_min_pp": round(100.0 * min_wins / float(n), 2),
             "mde_by_run_sd": by_sd,
         }
-    # Add exact relative MDE reduction ratios (powered100 vs core15 and test30)
-    for sd in run_sds:
-        k = f"sd_{sd:.2f}"
-        table["powered100"].setdefault("reduction_vs_core15", {})[k] = round(
-            1.0 - table["powered100"]["mde_by_run_sd"][k] / table["core15"]["mde_by_run_sd"][k], 4
-        )
-        table["powered100"].setdefault("reduction_vs_test30", {})[k] = round(
-            1.0 - table["powered100"]["mde_by_run_sd"][k] / table["test30"]["mde_by_run_sd"][k], 4
-        )
+    # Add exact relative MDE reduction ratios (fresh70 and powered100 vs core15 and test30)
+    for target_name in ("fresh70", "powered100"):
+        for sd in run_sds:
+            k = f"sd_{sd:.2f}"
+            table[target_name].setdefault("reduction_vs_core15", {})[k] = round(
+                1.0 - table[target_name]["mde_by_run_sd"][k] / table["core15"]["mde_by_run_sd"][k], 4
+            )
+            table[target_name].setdefault("reduction_vs_test30", {})[k] = round(
+                1.0 - table[target_name]["mde_by_run_sd"][k] / table["test30"]["mde_by_run_sd"][k], 4
+            )
     return table
 
 
@@ -2348,12 +2349,14 @@ POWERED_FAMILY_NAMES: tuple[str, ...] = (
 
 
 def get_test_split(split_name: str = "test30") -> tuple[BenchmarkTask, ...]:
-    """Return held-out benchmark tasks for `--test-split {core15,test30,powered100}`."""
+    """Return held-out benchmark tasks for `--test-split {core15,test30,fresh70,powered100}`."""
     key = split_name.strip().lower()
     if key == "core15":
         return CORE_15
     if key == "test30":
         return TEST_30
+    if key == "fresh70":
+        return POWERED_70
     if key == "powered100":
         return TEST_100
     raise ValueError(f"Unknown test split {split_name!r}; expected one of {TEST_SPLIT_CHOICES}")

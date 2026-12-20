@@ -45,6 +45,7 @@ for _p in (str(GPU_RSI_DIR), str(SAGEMAKER_DIR), str(LAB_DIR)):
         sys.path.insert(0, _p)
 
 import train_self_hpo as HPO  # noqa: E402
+import resume_identity as identity  # noqa: E402
 from sound_harness import (  # noqa: E402
     ArmRunResult,
     CandidateRecord,
@@ -154,6 +155,12 @@ def harvest_train_generation(
 ) -> dict[str, Any]:
     """Run `sound_exec_mbr` on `TRAIN_30` with `eval_hidden=False` to harvest verified wins."""
     r2 = _r2_dir(runs_dir)
+    identity.run_identity(r2, __file__, mock)
+    identity.bind(r2, "base", base=base_served)
+    identity.bind(r2, f"harvest_gen{gen}", existing=(f"harvest*gen{gen}.jsonl",),
+                  adapter=identity.adapter_id(r2, f"gen{gen}"), endpoint=[port, base_url],
+                  tasks=identity.task_set(TRAIN_30[:max_train_tasks]),
+                  no_think=no_think, max_tokens=max_tokens)
     out_log = r2 / f"harvest_gen{gen}.jsonl"
     unsound_log = r2 / f"harvest_unsound_gen{gen}.jsonl"
     if reset:
@@ -393,6 +400,7 @@ def train_generation_adapter(
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
 
     r2 = _r2_dir(runs_dir)
+    identity.run_identity(r2, __file__, mock, require=True)
     split_file = _heldout_split_file(r2)
     # Cumulative verified harvests from gen 0 .. target_gen-1 prevent catastrophic forgetting
     input_logs = [
@@ -499,12 +507,35 @@ def train_generation_adapter(
 # ---------------------------------------------------------------------------
 
 
+CALIB_SPLIT_CHOICES: tuple[str, ...] = ("train30", "test30", "core15")
+
+
+def _resolve_calib_tasks(calib_split: str, eval_tasks: list[BenchmarkTask]) -> list[BenchmarkTask]:
+    """Resolve strictly disjoint calibration tasks for pre-run repeat MDE estimation."""
+    key = calib_split.strip().lower()
+    if key == "train30":
+        calib_tasks = list(TRAIN_30)
+    elif key in ("test30", "core15"):
+        calib_tasks = list(get_test_split(key))
+    else:
+        raise ValueError(f"Unknown calibration split {calib_split!r}; expected one of {CALIB_SPLIT_CHOICES}")
+    eval_ids = {t.task_id for t in eval_tasks}
+    overlap = sorted(eval_ids & {t.task_id for t in calib_tasks})
+    if overlap:
+        raise ValueError(
+            f"Pre-run MDE calibration split {calib_split!r} overlaps evaluation split "
+            f"({len(overlap)} shared tasks); select a strictly disjoint --calib-split."
+        )
+    return calib_tasks
+
+
 def eval_generation_on_test30(
     *,
     runs_dir: Path,
     gen: int,
     base_served: str,
     test_split: str = "test30",
+    calib_split: str = "train30",
     unsound: bool = False,
     mock: bool = False,
     port: int = 8766,
@@ -521,21 +552,34 @@ def eval_generation_on_test30(
     r2 = _r2_dir(runs_dir)
     split_tasks = list(get_test_split(test_split))
     tasks = split_tasks[:max_test_tasks] if (max_test_tasks and max_test_tasks > 0) else split_tasks
+    identity.run_identity(r2, __file__, mock)
+    identity.bind(r2, "base", base=base_served)
+    identity.bind(r2, "split", split=test_split)
+    identity.bind(r2, "population", ids=sorted(t.task_id for t in tasks))
+    identity.bind(r2, "eval", existing=("eval_*.jsonl", "pre_run_mde.json"),
+                  endpoint=[port, base_url], tasks=identity.task_set(tasks),
+                  no_think=no_think, max_tokens=max_tokens)
     label = "unsound_gen1" if unsound else f"gen{gen}"
+    identity.bind(r2, f"adapter_{label}", existing=(f"eval_*_{label}.jsonl",),
+                  weights=identity.adapter_id(r2, label))
     served_model = _model_name_for_gen(base_served, gen, unsound=unsound)
     client = _build_client(
         mock=mock, port=port, base_url=base_url, default_model=served_model, no_think=no_think
     )
 
-    # Pre-run base repeat MDE calibration on Gen 0 (persisted for summarize_r2)
+    # Pre-run base repeat MDE calibration on Gen 0 using strictly disjoint calibration split
     if gen == 0 and not unsound:
+        calib_tasks = _resolve_calib_tasks(calib_split, tasks)
+        identity.bind(r2, "calibration", existing=("pre_run_mde.json",),
+                      calib_split=calib_split, calib_tasks=identity.task_set(calib_tasks),
+                      repeat_tasks=mde_repeat_tasks, repeats=mde_repeats)
         mde_path = r2 / "pre_run_mde.json"
         if reset and mde_path.is_file():
             mde_path.unlink()
         if not mde_path.is_file():
             pre_mde = run_pre_run_base_repeat_mde(
                 client,
-                tasks,
+                calib_tasks,
                 model=served_model,
                 n_tasks_total=len(tasks),
                 repeat_tasks=mde_repeat_tasks,
@@ -545,6 +589,8 @@ def eval_generation_on_test30(
                 seeds_per_task=1,
             )
             pre_mde["test_split"] = test_split
+            pre_mde["calibration_split"] = calib_split
+            pre_mde["calibration_disjoint_from_eval"] = True
             mde_path.write_text(json.dumps(pre_mde, indent=2), encoding="utf-8")
         else:
             pre_mde = json.loads(mde_path.read_text(encoding="utf-8"))
@@ -612,6 +658,11 @@ def summarize_r2(
 ) -> dict[str, Any]:
     """Aggregate Gen 0..max_gen + Unsound Gen-1 results into sanitized `r2_summary.json`."""
     r2 = _r2_dir(runs_dir)
+    identity.run_identity(r2, __file__, mock, require=True)
+    identity.bind(r2, "base", base=base_served, require=True)
+    identity.bind(r2, "split", split=test_split, require=True)
+    if not (r2 / "pre_run_mde.json").is_file():
+        raise RuntimeError("Missing R2 calibration checkpoint")
     mde_path = r2 / "pre_run_mde.json"
     pre_run_mde = json.loads(mde_path.read_text(encoding="utf-8")) if mde_path.is_file() else None
     if pre_run_mde is None:
@@ -644,6 +695,11 @@ def summarize_r2(
         srows = list(_load_ckpt(s_ckpt).values())
         if not prows and not srows:
             continue
+        identity.bind(r2, f"adapter_{lbl}", require=True, weights=identity.adapter_id(r2, lbl))
+        if ({r.task_id for r in prows} != {r.task_id for r in srows}
+                or len(prows) != pre_run_mde["n_tasks_total"]):
+            raise RuntimeError("Checkpoint population mismatch in R2 summary")
+        identity.bind(r2, "population", require=True, ids=sorted(r.task_id for r in prows))
         plain_rows[lbl] = prows
         sound_rows[lbl] = srows
 
@@ -860,6 +916,7 @@ def run_r2_all(
     model_path: str,
     base_served: str,
     test_split: str = "test30",
+    calib_split: str = "train30",
     max_gen: int = DEFAULT_GENS,
     mock: bool = False,
     qlora_4bit: bool = False,
@@ -905,6 +962,7 @@ def run_r2_all(
             gen=0,
             base_served=base_served,
             test_split=test_split,
+            calib_split=calib_split,
             mock=mock,
             port=port,
             base_url=base_url,
@@ -1030,7 +1088,13 @@ def main() -> int:
         "--test-split",
         choices=list(TEST_SPLIT_CHOICES),
         default="test30",
-        help="Held-out evaluation split (default: test30; use powered100 for 100-task lockbox).",
+        help="Held-out evaluation split (core15, test30, fresh70 [70 brand-new tasks], or powered100).",
+    )
+    ap.add_argument(
+        "--calib-split",
+        choices=list(CALIB_SPLIT_CHOICES),
+        default="train30",
+        help="Strictly disjoint calibration split for pre-run base repeat MDE (default: train30).",
     )
     ap.add_argument("--max-train-tasks", type=int, default=30)
     ap.add_argument("--max-test-tasks", type=int, default=0, help="0 = full selected --test-split.")
@@ -1054,6 +1118,7 @@ def main() -> int:
             model_path=a.model_path,
             base_served=a.served_name,
             test_split=a.test_split,
+            calib_split=a.calib_split,
             max_gen=a.max_gen,
             mock=is_mock,
             qlora_4bit=a.qlora_4bit,
@@ -1113,6 +1178,7 @@ def main() -> int:
             gen=a.gen,
             base_served=a.served_name,
             test_split=a.test_split,
+            calib_split=a.calib_split,
             unsound=a.unsound,
             mock=is_mock,
             port=a.port,

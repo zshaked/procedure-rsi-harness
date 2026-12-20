@@ -28,6 +28,7 @@ GPU_RSI_DIR = Path(__file__).resolve().parent
 if str(GPU_RSI_DIR) not in sys.path:
     sys.path.insert(0, str(GPU_RSI_DIR))
 
+import resume_identity as identity  # noqa: E402
 from sound_harness import (  # noqa: E402
     ArmRunResult,
     MockPodClient,
@@ -46,7 +47,7 @@ from sound_harness import (  # noqa: E402
     run_strict_preflight,
     summarize_arm_results,
 )
-from tasks_bundle import CORE_15, TEST_30, BenchmarkTask  # noqa: E402
+from tasks_bundle import CORE_15, TEST_30, TRAIN_30, BenchmarkTask  # noqa: E402
 from tasks_powered_100 import (  # noqa: E402
     TEST_SPLIT_CHOICES,
     estimate_paired_mde,
@@ -127,12 +128,35 @@ def _run_one_task(
     raise ValueError(f"Unknown R1 arm: {arm_name}")
 
 
+CALIB_SPLIT_CHOICES: tuple[str, ...] = ("train30", "test30", "core15")
+
+
+def _resolve_calib_tasks(calib_split: str, eval_tasks: list[BenchmarkTask]) -> list[BenchmarkTask]:
+    """Resolve strictly disjoint calibration tasks for pre-run repeat MDE estimation."""
+    key = calib_split.strip().lower()
+    if key == "train30":
+        calib_tasks = list(TRAIN_30)
+    elif key in ("test30", "core15"):
+        calib_tasks = list(get_test_split(key))
+    else:
+        raise ValueError(f"Unknown calibration split {calib_split!r}; expected one of {CALIB_SPLIT_CHOICES}")
+    eval_ids = {t.task_id for t in eval_tasks}
+    overlap = sorted(eval_ids & {t.task_id for t in calib_tasks})
+    if overlap:
+        raise ValueError(
+            f"Pre-run MDE calibration split {calib_split!r} overlaps evaluation split "
+            f"({len(overlap)} shared tasks); select a strictly disjoint --calib-split."
+        )
+    return calib_tasks
+
+
 def run_r1(
     *,
     runs_dir: Path,
     model: str,
     arms: list[str] | tuple[str, ...] = R1_ARMS,
     test_split: str = "test30",
+    calib_split: str = "train30",
     mock: bool = False,
     port: int = 8766,
     base_url: str | None = None,
@@ -154,16 +178,23 @@ def run_r1(
         tasks = split_tasks[:max_tasks]
     else:
         tasks = split_tasks
+    calib_tasks = _resolve_calib_tasks(calib_split, tasks)
     r1_dir = runs_dir / "rsi_pod" / "r1"
     r1_dir.mkdir(parents=True, exist_ok=True)
 
+    identity.run_identity(r1_dir, __file__, mock)
+    identity.bind(r1_dir, "eval", existing=("*.jsonl", "pre_run_mde*.json"),
+                  model=model, endpoint=[port, base_url], split=test_split,
+                  tasks=identity.task_set(tasks), no_think=no_think, max_tokens=max_tokens,
+                  calibration=[calib_split, identity.task_set(calib_tasks), mde_repeat_tasks, mde_repeats])
     client: PodLLMClient
     if mock:
-        client = MockPodClient(tasks)
+        eval_id_set = {t.task_id for t in tasks}
+        client = MockPodClient(list(tasks) + [t for t in calib_tasks if t.task_id not in eval_id_set])
     else:
         client = VLLMClient(base_url=base_url, port=port, default_model=model, no_think=no_think)
 
-    # Pre-run base repeat MDE calibration (persisted so resumed runs skip redundant calls)
+    # Pre-run base repeat MDE calibration on strictly disjoint calibration split
     mde_path = r1_dir / f"pre_run_mde_{test_split}_n{len(tasks)}.json"
     if reset and mde_path.is_file():
         mde_path.unlink()
@@ -172,7 +203,7 @@ def run_r1(
     else:
         pre_run_mde = run_pre_run_base_repeat_mde(
             client,
-            tasks,
+            calib_tasks,
             model=model,
             n_tasks_total=len(tasks),
             repeat_tasks=mde_repeat_tasks,
@@ -181,6 +212,8 @@ def run_r1(
             max_tokens=max_tokens,
             seeds_per_task=1,
         )
+        pre_run_mde["calibration_split"] = calib_split
+        pre_run_mde["calibration_disjoint_from_eval"] = True
         mde_path.write_text(json.dumps(pre_run_mde, indent=2), encoding="utf-8")
     if verbose:
         pm = pre_run_mde["pass_at_1_mde"]
@@ -218,11 +251,12 @@ def run_r1(
 
     arm_summaries = {arm: summarize_arm_results(rows) for arm, rows in results_by_arm.items()}
 
-    # Subset summaries for CORE_15 and TEST_30 (for direct comparison across prior runs)
+    # Subset summaries for familiar CORE_15 / TEST_30 vs brand-new FRESH_70
     core_ids = {t.task_id for t in CORE_15}
     test30_ids = {t.task_id for t in TEST_30}
     core_subset: dict[str, Any] = {}
     test30_subset: dict[str, Any] = {}
+    fresh70_subset: dict[str, Any] = {}
     for arm, rows in results_by_arm.items():
         crows = [r for r in rows if r.task_id in core_ids]
         if crows:
@@ -245,6 +279,16 @@ def run_r1(
                     "pool_oracle_rate": s30["pool_oracle_rate"],
                     "mean_assertion_score": s30["mean_assertion_score"],
                 }
+            f70_rows = [r for r in rows if r.task_id not in test30_ids]
+            if f70_rows:
+                s70 = summarize_arm_results(f70_rows)
+                fresh70_subset[arm] = {
+                    "n_tasks": s70["n_tasks"],
+                    "pass_count": s70["pass_count"],
+                    "pass_at_1": s70["pass_at_1"],
+                    "pool_oracle_rate": s70["pool_oracle_rate"],
+                    "mean_assertion_score": s70["mean_assertion_score"],
+                }
 
     summary: dict[str, Any] = {
         "stage": "R1_sound_exec_scaling",
@@ -252,6 +296,7 @@ def run_r1(
         "model": model,
         "no_think": bool(no_think),
         "test_split": test_split,
+        "calib_split": calib_split,
         "n_tasks": len(tasks),
         "total_hidden_assertions": sum(len(t.hidden_tests) for t in tasks),
         "elapsed_secs": round(time.perf_counter() - t0, 2),
@@ -267,6 +312,7 @@ def run_r1(
         "arms": arm_summaries,
         "core_15_subset": core_subset,
         "test_30_subset": test30_subset if test30_subset else None,
+        "fresh_70_subset": fresh70_subset if fresh70_subset else None,
         "pairwise_vs_sound_exec_mbr": compute_pairwise_vs_focal(
             results_by_arm, focal_arm="sound_exec_mbr", n_resamples=n_bootstrap
         ),
@@ -292,7 +338,13 @@ def main() -> int:
         "--test-split",
         choices=list(TEST_SPLIT_CHOICES),
         default="test30",
-        help="Held-out evaluation split (default: test30; use powered100 for 100-task lockbox).",
+        help="Held-out evaluation split (core15, test30, fresh70 [70 brand-new tasks], or powered100).",
+    )
+    ap.add_argument(
+        "--calib-split",
+        choices=list(CALIB_SPLIT_CHOICES),
+        default="train30",
+        help="Strictly disjoint calibration split for pre-run base repeat MDE (default: train30).",
     )
     ap.add_argument("--max-tasks", type=int, default=0, help="0 = full selected --test-split.")
     ap.add_argument("--max-tokens", type=int, default=1536)
@@ -310,6 +362,7 @@ def main() -> int:
         model=a.model,
         arms=a.arms,
         test_split=a.test_split,
+        calib_split=a.calib_split,
         mock=a.mock,
         port=a.port,
         base_url=a.base_url or None,

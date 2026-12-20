@@ -125,7 +125,9 @@ MODEL_PATH=/path/to/local/weights SERVED_NAME=qwen3-aw \
 | `VLLM_EXTRA` | `""` | Extra vLLM CLI flags (e.g., `--tensor-parallel-size 4 --max-model-len 16384`) |
 | `LAB_RUNS_DIR` | `~/lab_runs` | Output root strictly outside the git repo |
 | `POD_NO_THINK` | `1` | Appends Qwen3 `/no_think` (`0` for non-Qwen3 or thinking mode) |
-| `TEST_SPLIT` | `powered100` | Held-out `code_bundle` split for R1/R2/R5: `powered100` (100 tasks / 691 assertions), `test30` (30 / 201), or `core15` (15 / 96) |
+| `TEST_SPLIT` | `fresh70` | Held-out `code_bundle` split for R1/R2/R5: `fresh70` (default, 70 brand-new tasks / 490 assertions, strictly disjoint from familiar `test30`), `powered100` (100 / 691, reporting `test_30_subset` and `fresh_70_subset` separately), `test30` (30 / 201), or `core15` (15 / 96) |
+| `CALIB_SPLIT` | `train30` | Strictly disjoint calibration split for pre-run base-repeat MDE (`train30` default, or `test30` / `core15` when evaluating `fresh70`; overlap with `TEST_SPLIT` fails closed) |
+| `RSI_MODEL_REVISION` / `RSI_SUITE_REVISION` | *(auto)* | Fail-closed checkpoint identity bindings (auto-computed in `run_rsi_pod.sh` from `MODEL_PATH` fingerprint and `git HEAD`; prevents silent checkpoint reuse across weight/code changes) |
 | `R2_MAX_GEN` | `3` | Number of Self-HPO LoRA generations (`Gen 0 -> Gen 3`) |
 | `R2_RECOVERY_W` | `2.0` | Advantage weight for multi-attempt recovery wins |
 | `QLORA_4BIT` | `0` | Set `1` to use 4-bit NF4 QLoRA during R2/R5 |
@@ -142,18 +144,19 @@ MODEL_PATH=/path/to/local/weights SERVED_NAME=qwen3-aw \
 
 ---
 
-## 5. Statistical Power: Powered `n=100` Lockbox (`TEST_SPLIT=powered100`)
+## 5. Statistical Power & Split Isolation (`TEST_SPLIT=fresh70` + Disjoint Calibration)
 
-Binary `Pass@1` on `n=15` (`core15`) or `n=30` (`test30`) is statistically underpowered for moderate harness/weight gains (`+10–15 pp`). The 8-GPU pod defaults to `TEST_SPLIT=powered100` (`TEST_100`: `CORE_15` + `EXT_15` + 70 deterministic multi-constraint held-out tasks across 7 real-world families = **100 tasks / 691 hidden assertions**, `0.0%` FN, strictly disjoint from `TRAIN_30` and `frontier_curriculum.py`):
+Binary `Pass@1` on `n=15` (`core15`) or `n=30` (`test30`) is statistically underpowered for moderate harness/weight gains (`+10–15 pp`), and `CORE_15 + EXT_15` (`test30`) are familiar tasks used during earlier Mac mini development. To avoid mixing familiar and unseen tasks—and to keep pre-run MDE calibration strictly out of the evaluation split—`run_rsi_pod.sh` defaults to `TEST_SPLIT=fresh70` (`POWERED_70`: **70 brand-new deterministic tasks / 490 hidden assertions**, `0.0%` FN, `0` overlap with `TRAIN_30`, `TEST_30`, and `frontier_curriculum.py`) and `CALIB_SPLIT=train30`:
 
 | Split (`--test-split`) | Tasks ($n$) | Hidden Assertions | Exact McNemar ($b=0, p<0.05$) Min Lift | Paired MDE ($\sigma_{\text{run}}=0.15$) | Paired MDE ($\sigma_{\text{run}}=0.25$) | Paired MDE ($\sigma_{\text{run}}=0.35$) |
 |---|---:|---:|---:|---:|---:|---:|
-| `core15` | 15 | 96 | +40.0 pp (`6/15`) | 16.50 pp | 27.50 pp | 38.51 pp |
-| `test30` | 30 | 201 | +20.0 pp (`6/30`) | 11.23 pp | 18.71 pp | 26.20 pp |
-| **`powered100`** | **100** | **691** | **+6.0 pp (`6/100`)** | **6.00 pp** (−63.6% vs `n=15`) | **10.00 pp** (−46.6% vs `n=30`) | **14.01 pp** (−46.5% vs `n=30`) |
+| `core15` *(familiar)* | 15 | 96 | +40.0 pp (`6/15`) | 16.50 pp | 27.50 pp | 38.51 pp |
+| `test30` *(familiar)* | 30 | 201 | +20.0 pp (`6/30`) | 11.23 pp | 18.71 pp | 26.20 pp |
+| **`fresh70`** *(default, brand-new)* | **70** | **490** | **+8.6 pp (`6/70`)** | **7.21 pp** (−56.3% vs `n=15`) | **12.01 pp** (−35.8% vs `n=30`) | **16.82 pp** (−35.8% vs `n=30`) |
+| `powered100` (`test30` + `fresh70`) | 100 | 691 | +6.0 pp (`6/100`) | 6.00 pp (−63.6% vs `n=15`) | 10.00 pp (−46.6% vs `n=30`) | 14.01 pp (−46.5% vs `n=30`) |
 
 > Paired 80%-power MDE at $\alpha=0.05$ two-sided, $s=1$ seed/task: $\text{MDE} = (t_{0.975,n-1} + t_{0.80,n-1})\sqrt{2\sigma_{\text{run}}^2 / (s \cdot n)}$.
-> Both `run_r1_sound_exec.py` and `run_r2_self_hpo.py` run a quick pre-run base-repeat calibration (`estimate_paired_mde`) and report empirical $\sigma_{\text{run}}$ + analytical MDE grid in `pre_run_mde` (also propagated into `rsi_pod_summary.json`).
+> Both `run_r1_sound_exec.py` and `run_r2_self_hpo.py` run pre-run base-repeat calibration strictly on `--calib-split` (default `train30`; overlapping splits raise `ValueError`) and enforce fail-closed checkpoint identity (`resume_identity.py`), strict seed/model response verification (`VLLMClient` / `VLLMRolloutClient`), and hard abort on R5 LoRA reload failure.
 
 ---
 
@@ -161,7 +164,7 @@ Binary `Pass@1` on `n=15` (`core15`) or `n=30` (`test30`) is statistically under
 
 | Stage | Design | Key Metrics in `rsi_pod_summary.json` |
 |---|---|---|
-| **R1** | 5 compute-matched arms on `TEST_SPLIT` (default `powered100`: `n=100`, `691` assertions; plus `core_15_subset` & `test_30_subset`): `plain`, `prose_guardrails`, `best_of_k` (`k=4`), `sound_exec_task_agnostic`, `sound_exec_mbr` | Pre-run base-repeat MDE (`pre_run_mde`), primary binary **Pass@1**, exact McNemar $p$-value, 10k paired bootstrap 95% CI, **Pool Oracle**, secondary Assertion Score |
+| **R1** | 5 compute-matched arms on `TEST_SPLIT` (default `fresh70`: `n=70`, `490` assertions; `powered100` also reports `test_30_subset` & `fresh_70_subset` separately): `plain`, `prose_guardrails`, `best_of_k` (`k=4`), `sound_exec_task_agnostic`, `sound_exec_mbr` | Disjoint pre-run base-repeat MDE (`pre_run_mde`), primary binary **Pass@1**, exact McNemar $p$-value, 10k paired bootstrap 95% CI, **Pool Oracle**, secondary Assertion Score |
 | **R2** | `Gen 0 -> Gen 1 -> Gen 2 -> Gen 3` LoRA compounding + `unsound_gen1` negative control (`TRAIN_30` harvest with zero hidden-test access, evaluated on `TEST_SPLIT`) | Pre-run base-repeat MDE (`pre_run_mde`), 1-shot `plain_gen{g}` Pass@1, `sound_exec_gen{g}` Pass@1, **Pool Oracle** (`broke_gen0_pool_oracle`), **Discovery Acceleration (`EPB`)**, McNemar & bootstrap CIs |
 | **R3** | Level-2 verifier synthesis meta-trained on `reconciliation + data_pipeline` (`n=20`), gated at `0.0%` FN, transferred to unseen `algorithmic` (`n=10`) + optional AppWorld `G0–G3` trace audit | `l2_prose_meta` vs `l2_unsound_verifier` vs `l2_sound_verifier` Pass@1 & unseen FN counts + AppWorld audit counts |
 | **R4** | Edit-grouped within-task CV ensemble world model on `$LAB_RUNS_DIR/appworld/runs.jsonl` (skips gracefully if `G3` hasn't run yet) | **Within-task Spearman** (primary gate: CI low > 0.22), cluster-bootstrap 95% CI, within-task permutation $p$, pooled confound diagnostic, Brier/AUC/ECE, **OOD/ID uncertainty ratio** |
