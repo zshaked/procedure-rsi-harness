@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Aggregate Stage R1-R4 summaries into ONE pasteable safe JSON with a fail-closed leak scanner.
+"""Aggregate Stage R1-R5 summaries into ONE pasteable safe JSON with a fail-closed leak scanner.
 
-Reads `$LAB_RUNS_DIR/rsi_pod/r{1,2,3,4}_summary.json` and writes
+Reads `$LAB_RUNS_DIR/rsi_pod/r{1,2,3,4,5}_summary.json` and writes
 `$LAB_RUNS_DIR/rsi_pod/rsi_pod_summary.json` ONLY IF the serialized JSON passes a strict
 fail-closed leak scan (zero URLs, zero home/filesystem paths, zero API keys/tokens, zero raw
 code blocks or function definitions, zero task/rubric text).
@@ -160,22 +160,41 @@ def _compact_r4(raw: dict[str, Any] | None) -> dict[str, Any] | None:
     }
 
 
+def _compact_r5(raw: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not raw:
+        return None
+    return {
+        "stage": raw.get("stage"),
+        "status": raw.get("status"),
+        "mode": raw.get("mode"),
+        "env": raw.get("env"),
+        "backend": raw.get("backend"),
+        "served_model": raw.get("served_model"),
+        "elapsed_secs": raw.get("elapsed_secs"),
+        "config": raw.get("config"),
+        "training_telemetry": raw.get("training_telemetry"),
+        "eval_2x2": raw.get("eval_2x2"),
+    }
+
+
 def build_safe_summary(runs_dir: Path) -> dict[str, Any]:
-    """Assemble and leak-scan the unified R1-R4 paste-back JSON."""
+    """Assemble and leak-scan the unified R1-R5 paste-back JSON."""
     rsi_dir = runs_dir / "rsi_pod"
     payload: dict[str, Any] = {
-        "schema_version": "gpu_rsi_pod_v1",
+        "schema_version": "gpu_rsi_pod_v2",
         "stages_present": [],
         "R1_sound_exec_scaling": _compact_r1(_load_json_if_exists(rsi_dir / "r1_summary.json")),
         "R2_self_hpo_compounding": _compact_r2(_load_json_if_exists(rsi_dir / "r2_summary.json")),
         "R3_level2_sound_verifier": _compact_r3(_load_json_if_exists(rsi_dir / "r3_summary.json")),
         "R4_world_model_within_task_cv": _compact_r4(_load_json_if_exists(rsi_dir / "r4_summary.json")),
+        "R5_t4_verifiable_grpo": _compact_r5(_load_json_if_exists(rsi_dir / "r5_summary.json")),
     }
     for key, short in (
         ("R1_sound_exec_scaling", "r1"),
         ("R2_self_hpo_compounding", "r2"),
         ("R3_level2_sound_verifier", "r3"),
         ("R4_world_model_within_task_cv", "r4"),
+        ("R5_t4_verifiable_grpo", "r5"),
     ):
         if payload[key] is not None:
             payload["stages_present"].append(short)

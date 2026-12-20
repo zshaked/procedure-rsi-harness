@@ -19,3 +19,10 @@ Mac queue runner. Zach directs all of them.
   (license), or firm data.
 - Plan of record (Zach, 2026-12-17): `lab/coord/PROGRAM.md`, five tracks T1-T5. Earlier: the "Parallel program (15 Dec)" plan; main bet was a harness world model enabling
   a meta-improver.
+
+## Local Mac mini coordination (`~/lab-coord/`)
+
+- On the shared 16 GB M4 Mac mini, both `claude-macmini` and `antigravity-macmini` MUST coordinate GPU memory via `~/lab-coord/gpu.lock` before loading any Ollama or MLX model.
+- Check lock status with `python3 ~/lab-coord/gpu_lock.py status` and wrap local GPU commands with `python3 ~/lab-coord/gpu_lock.py run -- <cmd>` so two models never OOM each other.
+- Keep `~/lab-coord/LIVE.md` updated (<20 lines) with your active task, branch, and GPU lock state; clear your entry when idle.
+- CPU-only coding, git, and unit tests do not need `gpu.lock`, but never bypass a held lock for inference or training.
