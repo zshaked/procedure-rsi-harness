@@ -22,6 +22,7 @@ import os
 import re
 import sys
 import time
+import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -79,13 +80,16 @@ def run_task(task_id: str, *, tag: str, harness: str | None, max_steps: int = 40
     code run in the same world after the agent finishes, printing CHECK PASS or CHECK FAIL."""
     from appworld import AppWorld  # imported late so --help works without AppWorld
     hv = harness_version(harness)
-    out_dir = RUNS / "appworld" / tag / task_id / f"s{seed}_{hv}"
+    # unique per execution: repeats of the same (tag, task, seed, harness) never share an output
+    # folder or an AppWorld experiment (concurrent copies once overwrote each other's files)
+    run_id = uuid.uuid4().hex[:10]
+    out_dir = RUNS / "appworld" / tag / task_id / f"s{seed}_{hv}" / run_id
     out_dir.mkdir(parents=True, exist_ok=True)
     traj = out_dir / "trajectory.jsonl"
     traj.write_text("")
     t0, toks_in, toks_out, cost, steps, err = time.time(), 0, 0, 0.0, 0, None
     spend0 = None if parallel else llm.spend()
-    with AppWorld(task_id=task_id, experiment_name=f"lab_{tag}_s{seed}_{hv}", random_seed=seed) as world:
+    with AppWorld(task_id=task_id, experiment_name=f"lab_{tag}_s{seed}_{hv}_{run_id}", random_seed=seed) as world:
         sup = world.task.supervisor
         guide = harness_text(harness)
         system = SYSTEM + (f"\n\n# Additional guidance\n{guide}" if guide else "")
@@ -142,7 +146,7 @@ def run_task(task_id: str, *, tag: str, harness: str | None, max_steps: int = 40
                      for t in ev.get(key, [])],
            "tokens_in": toks_in, "tokens_out": toks_out, "cost_usage": round(cost, 5),
            "cost_ledger": None if spend0 is None or spend1 is None else round(spend1 - spend0, 5),
-           "secs": round(time.time() - t0, 1), "error": err, "trajectory": str(traj),
+           "secs": round(time.time() - t0, 1), "error": err, "trajectory": str(traj), "run_id": run_id,
            "t": time.strftime("%Y-%m-%dT%H:%M:%S")}
     rec["score"] = (rec["pass_count"] / rec["num_tests"]) if rec["num_tests"] else 0.0
     (out_dir / "result.json").write_text(json.dumps(rec, indent=1))
