@@ -195,6 +195,11 @@ class GenerationResult:
     completion_tokens: int
     latency_s: float
     finish_reason: str = "stop"
+    raw_finish_reason: str | None = None
+    raw_prompt_tokens: int | None = None
+    raw_completion_tokens: int | None = None
+    usage_source: str = "estimated"
+    reasoning_tokens: int | None = None
 
     @property
     def total_tokens(self) -> int:
@@ -325,10 +330,34 @@ class VLLMClient:
         choice0 = choices[0] if isinstance(choices[0], dict) else {}
         msg = choice0.get("message") or {}
         raw_text = str(msg.get("content") or "")
-        finish_reason = str(choice0.get("finish_reason") or "stop")
-        usage = body.get("usage") or {}
-        prompt_tokens = int(usage.get("prompt_tokens") or max(1, len(prompt) // 4))
-        completion_tokens = int(usage.get("completion_tokens") or max(1, len(raw_text) // 4))
+        # Preserve raw server finish_reason BEFORE applying any legacy default.
+        raw_fr_val = choice0.get("finish_reason")
+        raw_finish_reason: str | None = str(raw_fr_val) if isinstance(raw_fr_val, str) and raw_fr_val else None
+        finish_reason = raw_finish_reason if raw_finish_reason is not None else "stop"
+
+        usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}
+        raw_pt_val = usage.get("prompt_tokens")
+        raw_ct_val = usage.get("completion_tokens")
+        raw_prompt_tokens: int | None = raw_pt_val if type(raw_pt_val) is int else None
+        raw_completion_tokens: int | None = raw_ct_val if type(raw_ct_val) is int else None
+        if raw_prompt_tokens is not None and raw_completion_tokens is not None:
+            usage_source = "server"
+            prompt_tokens = raw_prompt_tokens
+            completion_tokens = raw_completion_tokens
+        else:
+            usage_source = "unknown"
+            prompt_tokens = raw_prompt_tokens if raw_prompt_tokens is not None else max(1, len(prompt) // 4)
+            completion_tokens = (
+                raw_completion_tokens if raw_completion_tokens is not None else max(1, len(raw_text) // 4)
+            )
+
+        details = usage.get("completion_tokens_details")
+        raw_reason_val = (
+            details.get("reasoning_tokens")
+            if isinstance(details, dict) and "reasoning_tokens" in details
+            else usage.get("reasoning_tokens")
+        )
+        reasoning_tokens: int | None = raw_reason_val if type(raw_reason_val) is int else None
 
         cleaned = strip_think_tags(raw_text)
         extracted = extract_python_code(raw_text)
@@ -339,8 +368,13 @@ class VLLMClient:
             extracted_code=extracted,
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
-            latency_s=round(elapsed, 4),
+            latency_s=max(1e-6, round(elapsed, 6)),
             finish_reason=finish_reason,
+            raw_finish_reason=raw_finish_reason,
+            raw_prompt_tokens=raw_prompt_tokens,
+            raw_completion_tokens=raw_completion_tokens,
+            usage_source=usage_source,
+            reasoning_tokens=reasoning_tokens,
         )
 
 
@@ -1904,6 +1938,35 @@ def select_by_execution_consensus(
         "selected_idx": winner.candidate_idx,
         "probe_count": len(probe_names),
     }
+
+
+def select_candidate_by_id(
+    candidates: list[CandidateRecord],
+    selected_id: int,
+    *,
+    eligible_ids: set[int] | list[int] | tuple[int, ...] | None = None,
+) -> CandidateRecord:
+    """Resolve a selector's returned original `candidate_idx` safely without positional remapping.
+
+    Prevents the sparse/filtered-list indexing bug (`filtered[selected_id]`) by enforcing
+    explicit ID uniqueness, optional eligible-set membership, and exact `candidate_idx` lookup.
+    """
+    by_id: dict[int, CandidateRecord] = {}
+    for cand in candidates:
+        if cand.candidate_idx in by_id:
+            raise ValueError(f"Duplicate candidate_idx {cand.candidate_idx} in candidate pool")
+        by_id[cand.candidate_idx] = cand
+    if eligible_ids is not None:
+        allowed = set(eligible_ids)
+        if selected_id not in allowed:
+            raise ValueError(
+                f"Selected candidate_idx {selected_id} is not in eligible_ids {sorted(allowed)}"
+            )
+    if selected_id not in by_id:
+        raise ValueError(
+            f"Selected candidate_idx {selected_id} not found in candidates {sorted(by_id)}"
+        )
+    return by_id[selected_id]
 
 
 # ---------------------------------------------------------------------------
