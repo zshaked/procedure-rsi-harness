@@ -2440,11 +2440,13 @@ def run_sound_exec_mbr_arm(
 
     for i in range(initial_samples):
         ct0 = time.perf_counter()
+        # Anchor pool with 1 greedy T=0.0 candidate (prevents two-noisy-sample MBR regressions)
+        sample_temp = 0.0 if i == 0 else initial_temperature
         gen = client.generate(
             model=model,
             prompt=base_prompt,
             system=system,
-            temperature=initial_temperature,
+            temperature=sample_temp,
             seed=301 + i,
             max_tokens=max_tokens,
         )
