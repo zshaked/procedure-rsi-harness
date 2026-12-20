@@ -102,7 +102,8 @@ class GRPOConfig:
     temperature: float = 0.7
     eval_temperature: float = 0.0
     max_train_tasks: int = 30
-    max_eval_tasks: int = 30
+    max_eval_tasks: int = 0  # 0 = full selected test split (15/30/100 for code_bundle; 30 for appworld dry_run)
+    test_split: str = "test30"  # code_bundle held-out split: "core15" | "test30" | "powered100"
     eval_split: str = "dev"  # AppWorld eval split ("dev" for pilot, "test_normal" for main)
     eval_seeds: tuple[int, ...] = (100, 101, 102)
     pilot_mde: float = 0.08  # MDE threshold for T4 pilot stop/go gate
@@ -761,19 +762,30 @@ def _extract_first_python_block(text: str) -> str | None:
 
 
 class CodeBundleGRPOEnv:
-    """Verifiable multi-turn Python coding environment backed by `lab/gpu_rsi/tasks_bundle.py`."""
+    """Verifiable multi-turn Python coding environment backed by `tasks_bundle.py` & `tasks_powered_100.py`."""
 
-    def __init__(self, *, reward_mode: str = "dense_plus_binary", max_turns: int = 2) -> None:
+    def __init__(
+        self,
+        *,
+        reward_mode: str = "dense_plus_binary",
+        max_turns: int = 2,
+        test_split: str = "test30",
+    ) -> None:
         import sound_harness as SH
         import tasks_bundle as TB
+        import tasks_powered_100 as P100
 
         TB.assert_zero_train_test_overlap()
+        if test_split == "powered100":
+            P100.assert_powered_100_disjointness()
         self.SH = SH
         self.TB = TB
+        self.P100 = P100
         self.reward_mode = reward_mode
         self.max_turns = max(1, int(max_turns))
+        self.test_split = test_split
         self.train_tasks = list(TB.TRAIN_30)
-        self.eval_tasks = list(TB.TEST_30)
+        self.eval_tasks = list(P100.get_test_split(test_split))
 
     def rollout_group(
         self,
@@ -891,13 +903,13 @@ class CodeBundleGRPOEnv:
         base_model: str,
         rl_model: str,
         client: Any,
-        max_tasks: int = 30,
+        max_tasks: int = 0,
         eval_seeds: tuple[int, ...] = (100,),
         max_tokens: int = 1536,
     ) -> dict[str, list[EvalCellRecord]]:
-        """Evaluate all 4 arms of the T4 2x2 matrix on held-out `TEST_30`."""
+        """Evaluate all 4 arms of the T4 2x2 matrix on held-out `--test-split`."""
         SH = self.SH
-        tasks = list(self.eval_tasks[:max_tasks])
+        tasks = list(self.eval_tasks[:max_tasks]) if (max_tasks and max_tasks > 0) else list(self.eval_tasks)
         records: dict[str, list[EvalCellRecord]] = {
             "base": [],
             "base_harness": [],
@@ -1568,14 +1580,24 @@ def run_grpo_t4_pipeline(
 
     is_dry = cfg.backend == "dry_run"
     if cfg.env == "code_bundle":
-        env: Any = CodeBundleGRPOEnv(reward_mode=cfg.reward_mode, max_turns=cfg.max_turns)
+        env: Any = CodeBundleGRPOEnv(
+            reward_mode=cfg.reward_mode,
+            max_turns=cfg.max_turns,
+            test_split=cfg.test_split,
+        )
         train_items: list[Any] = env.train_tasks[: cfg.max_train_tasks]
+        effective_eval_tasks = (
+            min(cfg.max_eval_tasks, len(env.eval_tasks))
+            if cfg.max_eval_tasks > 0
+            else len(env.eval_tasks)
+        )
     elif cfg.env == "appworld":
         env = AppWorldGRPOEnv(
             reward_mode=cfg.reward_mode,
             max_turns=cfg.max_turns,
             harness_dir=harness_dir,
         )
+        effective_eval_tasks = cfg.max_eval_tasks if cfg.max_eval_tasks > 0 else 30
         if is_dry:
             train_items = [f"aw_train_{i:02d}" for i in range(1, cfg.max_train_tasks + 1)]
         else:
@@ -1769,7 +1791,7 @@ def run_grpo_t4_pipeline(
             base_model=served_name,
             rl_model=rl_eval_model,
             client=client,
-            max_tasks=cfg.max_eval_tasks,
+            max_tasks=effective_eval_tasks,
             eval_seeds=cfg.eval_seeds,
             max_tokens=cfg.max_tokens,
         )
@@ -1777,7 +1799,7 @@ def run_grpo_t4_pipeline(
         if is_dry:
             dry_c = _DryRunRolloutClient(seed=cfg.seed + 7)
             eval_records = {arm: [] for arm in ("base", "base_harness", "rl", "rl_harness")}
-            for t_idx in range(cfg.max_eval_tasks):
+            for t_idx in range(effective_eval_tasks):
                 tid = f"aw_eval_{t_idx:03d}"
                 for s in cfg.eval_seeds:
                     for arm in ("base", "base_harness", "rl", "rl_harness"):
@@ -1790,7 +1812,7 @@ def run_grpo_t4_pipeline(
                 rl_model=rl_eval_model,
                 client=client,
                 eval_split=cfg.eval_split,
-                max_tasks=cfg.max_eval_tasks,
+                max_tasks=effective_eval_tasks,
                 eval_seeds=cfg.eval_seeds,
                 max_tokens=cfg.max_tokens,
                 eval_temperature=cfg.eval_temperature,
@@ -1827,8 +1849,9 @@ def run_grpo_t4_pipeline(
             "train_epochs": cfg.train_epochs,
             "grpo_epochs": cfg.grpo_epochs,
             "max_train_tasks": cfg.max_train_tasks,
-            "max_eval_tasks": cfg.max_eval_tasks,
-            "eval_split": cfg.eval_split if cfg.env == "appworld" else "TEST_30",
+            "max_eval_tasks": effective_eval_tasks,
+            "test_split": cfg.test_split,
+            "eval_split": cfg.eval_split if cfg.env == "appworld" else cfg.test_split,
             "eval_seeds": list(cfg.eval_seeds),
         },
         "training_telemetry": {
@@ -1982,7 +2005,13 @@ def main() -> int:
     ap.add_argument("--max-seq-length", type=int, default=4096)
     ap.add_argument("--temperature", type=float, default=0.7)
     ap.add_argument("--max-train-tasks", type=int, default=30)
-    ap.add_argument("--max-eval-tasks", type=int, default=30)
+    ap.add_argument(
+        "--test-split",
+        choices=("core15", "test30", "powered100"),
+        default="test30",
+        help="Held-out split for --env code_bundle (default: test30; powered100 = 100 tasks).",
+    )
+    ap.add_argument("--max-eval-tasks", type=int, default=0, help="0 = full selected split (15/30/100 for code_bundle).")
     ap.add_argument("--eval-split", default="dev")
     ap.add_argument("--eval-seeds", default="100,101,102")
     ap.add_argument("--pilot-mde", type=float, default=0.08)
@@ -2022,6 +2051,7 @@ def main() -> int:
         temperature=a.temperature,
         max_train_tasks=a.max_train_tasks,
         max_eval_tasks=a.max_eval_tasks,
+        test_split=a.test_split,
         eval_split=a.eval_split,
         eval_seeds=_parse_seeds(a.eval_seeds),
         pilot_mde=a.pilot_mde,

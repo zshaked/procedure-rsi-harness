@@ -58,11 +58,18 @@ from sound_harness import (  # noqa: E402
     exact_mcnemar_p_value,
     paired_bootstrap_ci,
     run_plain_arm,
+    run_pre_run_base_repeat_mde,
     run_sound_exec_mbr_arm,
     run_strict_preflight,
     summarize_arm_results,
 )
 from tasks_bundle import TEST_30, TRAIN_30, BenchmarkTask  # noqa: E402
+from tasks_powered_100 import (  # noqa: E402
+    TEST_100,
+    TEST_SPLIT_CHOICES,
+    estimate_paired_mde,
+    get_test_split,
+)
 
 DEFAULT_GENS = 3
 
@@ -74,10 +81,10 @@ def _r2_dir(runs_dir: Path) -> Path:
 
 
 def _heldout_split_file(r2_dir: Path) -> Path:
-    p = r2_dir / "heldout_test30_split.json"
+    p = r2_dir / "heldout_test100_split.json"
     payload = {
         "train": [t.task_id for t in TRAIN_30],
-        "test": [t.task_id for t in TEST_30],
+        "test": [t.task_id for t in TEST_100],
     }
     p.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     return p
@@ -122,7 +129,7 @@ def _build_client(
     no_think: bool,
 ) -> PodLLMClient:
     if mock:
-        return MockPodClient(list(TRAIN_30) + list(TEST_30))
+        return MockPodClient(list(TRAIN_30) + list(TEST_100))
     return VLLMClient(base_url=base_url, port=port, default_model=default_model, no_think=no_think)
 
 
@@ -497,24 +504,58 @@ def eval_generation_on_test30(
     runs_dir: Path,
     gen: int,
     base_served: str,
+    test_split: str = "test30",
     unsound: bool = False,
     mock: bool = False,
     port: int = 8766,
     base_url: str | None = None,
     no_think: bool = True,
-    max_test_tasks: int = 30,
+    max_test_tasks: int = 0,
     max_tokens: int = 1536,
+    mde_repeat_tasks: int = 5,
+    mde_repeats: int = 2,
     reset: bool = False,
     verbose: bool = True,
 ) -> dict[str, list[ArmRunResult]]:
-    """Evaluate `plain` (1-shot) + `sound_exec` (multi-call + Pool Oracle) on `TEST_30`."""
+    """Evaluate `plain` (1-shot) + `sound_exec` (multi-call + Pool Oracle) on held-out `--test-split`."""
     r2 = _r2_dir(runs_dir)
-    tasks = list(TEST_30[:max_test_tasks])
+    split_tasks = list(get_test_split(test_split))
+    tasks = split_tasks[:max_test_tasks] if (max_test_tasks and max_test_tasks > 0) else split_tasks
     label = "unsound_gen1" if unsound else f"gen{gen}"
     served_model = _model_name_for_gen(base_served, gen, unsound=unsound)
     client = _build_client(
         mock=mock, port=port, base_url=base_url, default_model=served_model, no_think=no_think
     )
+
+    # Pre-run base repeat MDE calibration on Gen 0 (persisted for summarize_r2)
+    if gen == 0 and not unsound:
+        mde_path = r2 / "pre_run_mde.json"
+        if reset and mde_path.is_file():
+            mde_path.unlink()
+        if not mde_path.is_file():
+            pre_mde = run_pre_run_base_repeat_mde(
+                client,
+                tasks,
+                model=served_model,
+                n_tasks_total=len(tasks),
+                repeat_tasks=mde_repeat_tasks,
+                repeats_per_task=mde_repeats,
+                temperature=0.5,
+                max_tokens=max_tokens,
+                seeds_per_task=1,
+            )
+            pre_mde["test_split"] = test_split
+            mde_path.write_text(json.dumps(pre_mde, indent=2), encoding="utf-8")
+        else:
+            pre_mde = json.loads(mde_path.read_text(encoding="utf-8"))
+        if verbose:
+            pm = pre_mde["pass_at_1_mde"]
+            print(
+                f"[R2:MDE] split={test_split} n={len(tasks)} "
+                f"run_sd={pm['run_sd']:.3f} -> paired_MDE={pm['mde_pp']:.2f}pp "
+                f"(McNemar b=0 min={pm['mcnemar_b0_min_pp']:.1f}pp)",
+                flush=True,
+            )
 
     out: dict[str, list[ArmRunResult]] = {}
     for arm_kind in ("plain", "sound_exec"):
@@ -565,11 +606,24 @@ def summarize_r2(
     runs_dir: Path,
     max_gen: int = DEFAULT_GENS,
     base_served: str = "qwen3-rsi",
+    test_split: str = "test30",
     mock: bool = False,
     n_bootstrap: int = 10000,
 ) -> dict[str, Any]:
     """Aggregate Gen 0..max_gen + Unsound Gen-1 results into sanitized `r2_summary.json`."""
     r2 = _r2_dir(runs_dir)
+    mde_path = r2 / "pre_run_mde.json"
+    pre_run_mde = json.loads(mde_path.read_text(encoding="utf-8")) if mde_path.is_file() else None
+    if pre_run_mde is None:
+        split_len = len(get_test_split(test_split))
+        pre_run_mde = {
+            "test_split": test_split,
+            "n_tasks_total": split_len,
+            "seeds_per_task": 1,
+            "repeat_tasks_sampled": 0,
+            "repeats_per_task": 0,
+            "pass_at_1_mde": estimate_paired_mde(split_len, seeds_per_task=1),
+        }
     labels = [f"gen{g}" for g in range(max_gen + 1)]
     if (r2 / "eval_plain_unsound_gen1.jsonl").is_file():
         labels.append("unsound_gen1")
@@ -716,6 +770,8 @@ def summarize_r2(
         "stage": "R2_self_hpo_compounding",
         "mode": "mock" if mock else "live",
         "base_model_served": base_served,
+        "test_split": pre_run_mde.get("test_split", test_split) if isinstance(pre_run_mde, dict) else test_split,
+        "pre_run_mde": pre_run_mde,
         "generations_evaluated": [lbl for lbl in labels if lbl in generations_summary],
         "gen0_pool_oracle_ceiling": g0_pool,
         "best_plain_pass_at_1": best_plain,
@@ -803,6 +859,7 @@ def run_r2_all(
     runs_dir: Path,
     model_path: str,
     base_served: str,
+    test_split: str = "test30",
     max_gen: int = DEFAULT_GENS,
     mock: bool = False,
     qlora_4bit: bool = False,
@@ -813,7 +870,9 @@ def run_r2_all(
     base_url: str | None = None,
     no_think: bool = True,
     max_train_tasks: int = 30,
-    max_test_tasks: int = 30,
+    max_test_tasks: int = 0,
+    mde_repeat_tasks: int = 5,
+    mde_repeats: int = 2,
     recovery_weight: float = 2.0,
     epochs: int = 2,
     lr: float = 2e-4,
@@ -821,7 +880,7 @@ def run_r2_all(
     verbose: bool = True,
 ) -> dict[str, Any]:
     """Run full Gen 0 -> Gen 1 -> Gen 2 -> Gen 3 + Unsound Gen-1 Self-HPO pipeline."""
-    run_strict_preflight(check_train=True, check_test=True)
+    run_strict_preflight(check_train=True, check_test=True, test_split=test_split)
     r2 = _r2_dir(runs_dir)
     mgr = (
         _VLLMProcessManager(
@@ -845,11 +904,14 @@ def run_r2_all(
             runs_dir=runs_dir,
             gen=0,
             base_served=base_served,
+            test_split=test_split,
             mock=mock,
             port=port,
             base_url=base_url,
             no_think=no_think,
             max_test_tasks=max_test_tasks,
+            mde_repeat_tasks=mde_repeat_tasks,
+            mde_repeats=mde_repeats,
             reset=reset,
             verbose=verbose,
         )
@@ -894,6 +956,7 @@ def run_r2_all(
                 runs_dir=runs_dir,
                 gen=g,
                 base_served=base_served,
+                test_split=test_split,
                 mock=mock,
                 port=port,
                 base_url=base_url,
@@ -907,6 +970,7 @@ def run_r2_all(
                     runs_dir=runs_dir,
                     gen=1,
                     base_served=base_served,
+                    test_split=test_split,
                     unsound=True,
                     mock=mock,
                     port=port,
@@ -937,6 +1001,7 @@ def run_r2_all(
         runs_dir=runs_dir,
         max_gen=max_gen,
         base_served=base_served,
+        test_split=test_split,
         mock=mock,
         n_bootstrap=2000 if mock else 10000,
     )
@@ -961,8 +1026,16 @@ def main() -> int:
     ap.add_argument("--recovery-weight", type=float, default=2.0)
     ap.add_argument("--epochs", type=int, default=2)
     ap.add_argument("--lr", type=float, default=2e-4)
+    ap.add_argument(
+        "--test-split",
+        choices=list(TEST_SPLIT_CHOICES),
+        default="test30",
+        help="Held-out evaluation split (default: test30; use powered100 for 100-task lockbox).",
+    )
     ap.add_argument("--max-train-tasks", type=int, default=30)
-    ap.add_argument("--max-test-tasks", type=int, default=30)
+    ap.add_argument("--max-test-tasks", type=int, default=0, help="0 = full selected --test-split.")
+    ap.add_argument("--mde-repeat-tasks", type=int, default=5, help="Pilot tasks for pre-run base repeat MDE (0 to skip).")
+    ap.add_argument("--mde-repeats", type=int, default=2, help="Base repeats per pilot task for MDE calibration.")
     ap.add_argument("--no-think", dest="no_think", action="store_true", default=default_no_think())
     ap.add_argument("--think", dest="no_think", action="store_false")
     ap.add_argument("--reset", action="store_true")
@@ -980,6 +1053,7 @@ def main() -> int:
             runs_dir=rd,
             model_path=a.model_path,
             base_served=a.served_name,
+            test_split=a.test_split,
             max_gen=a.max_gen,
             mock=is_mock,
             qlora_4bit=a.qlora_4bit,
@@ -991,6 +1065,8 @@ def main() -> int:
             no_think=a.no_think,
             max_train_tasks=a.max_train_tasks,
             max_test_tasks=a.max_test_tasks,
+            mde_repeat_tasks=a.mde_repeat_tasks,
+            mde_repeats=a.mde_repeats,
             recovery_weight=a.recovery_weight,
             epochs=a.epochs,
             lr=a.lr,
@@ -1036,12 +1112,15 @@ def main() -> int:
             runs_dir=rd,
             gen=a.gen,
             base_served=a.served_name,
+            test_split=a.test_split,
             unsound=a.unsound,
             mock=is_mock,
             port=a.port,
             base_url=a.base_url or None,
             no_think=a.no_think,
             max_test_tasks=a.max_test_tasks,
+            mde_repeat_tasks=a.mde_repeat_tasks,
+            mde_repeats=a.mde_repeats,
             reset=a.reset,
             verbose=verbose,
         )
@@ -1051,6 +1130,7 @@ def main() -> int:
         runs_dir=rd,
         max_gen=a.max_gen,
         base_served=a.served_name,
+        test_split=a.test_split,
         mock=is_mock,
         n_bootstrap=2000 if is_mock else 10000,
     )

@@ -37,6 +37,7 @@
 #   VLLM_EXTRA         extra vllm flags (e.g. "--tensor-parallel-size 2 --max-model-len 16384")
 #   LAB_RUNS_DIR       outside the repo (default: $HOME/lab_runs)
 #   POD_NO_THINK       1 (default, appends Qwen3 /no_think) or 0
+#   TEST_SPLIT         held-out code_bundle split: "powered100" (default), "test30", or "core15"
 #   R2_MAX_GEN         number of Self-HPO LoRA generations (default: 3)
 #   R2_EPOCHS          LoRA epochs per generation (default: 2)
 #   R2_LR              LoRA learning rate (default: 2e-4)
@@ -71,6 +72,7 @@ SERVE_GPUS="${SERVE_GPUS:-0,1,2,3}"
 TRAIN_GPUS="${TRAIN_GPUS:-4,5,6,7}"
 VLLM_EXTRA="${VLLM_EXTRA:-}"
 POD_NO_THINK="${POD_NO_THINK:-1}"
+TEST_SPLIT="${TEST_SPLIT:-powered100}"
 R2_MAX_GEN="${R2_MAX_GEN:-3}"
 R2_EPOCHS="${R2_EPOCHS:-2}"
 R2_LR="${R2_LR:-2e-4}"
@@ -86,7 +88,7 @@ R5_KL_BETA="${R5_KL_BETA:-0.04}"
 R5_LR="${R5_LR:-1e-5}"
 R5_TRAIN_EPOCHS="${R5_TRAIN_EPOCHS:-1}"
 R5_MAX_TRAIN_TASKS="${R5_MAX_TRAIN_TASKS:-30}"
-R5_MAX_EVAL_TASKS="${R5_MAX_EVAL_TASKS:-30}"
+R5_MAX_EVAL_TASKS="${R5_MAX_EVAL_TASKS:-0}"
 R5_EVAL_SPLIT="${R5_EVAL_SPLIT:-dev}"
 R5_EVAL_SEEDS="${R5_EVAL_SEEDS:-100,101,102}"
 R5_HARNESS_DIR="${R5_HARNESS_DIR:-}"
@@ -125,8 +127,8 @@ else
 fi
 
 # Strict 0%-FN preflight check before launching GPU server
-echo "[rsi-pod] running strict 0.0%-FN preflight (Train-30 + Test-30)"
-"$TRAIN_PY" -c "import sys; sys.path.insert(0, 'lab/gpu_rsi'); import sound_harness as SH; SH.run_strict_preflight()"
+echo "[rsi-pod] running strict 0.0%-FN preflight (Train-30 + TEST_SPLIT=${TEST_SPLIT})"
+"$TRAIN_PY" -c "import sys; sys.path.insert(0, 'lab/gpu_rsi'); import sound_harness as SH; SH.run_strict_preflight(test_split='${TEST_SPLIT}')"
 
 VLLM_PID=""
 stop_vllm() {
@@ -203,22 +205,24 @@ run_train_cmd() {
 QLORA_FLAG=""
 [ "$QLORA_4BIT" = "1" ] && QLORA_FLAG="--qlora-4bit"
 
-# ---- Stage R1: Powered n=30 / 201-assertion scaling & ablations (5 arms)
+# ---- Stage R1: Powered Sound-Verifier Scaling & Ablations (5 arms)
 if has r1; then
   if [ -z "$VLLM_PID" ]; then start_vllm "r1_base"; fi
-  echo "[rsi-pod] Stage R1: 5 compute-matched arms on TEST_30 (n=30, 201 assertions)"
+  echo "[rsi-pod] Stage R1: 5 compute-matched arms on TEST_SPLIT=${TEST_SPLIT}"
   "$TRAIN_PY" lab/gpu_rsi/run_r1_sound_exec.py \
     --runs-dir "$LAB_RUNS_DIR" --model "$SERVED_NAME" --port "$PORT" \
+    --test-split "$TEST_SPLIT" \
     2>&1 | tee "$LOGS/r1.log"
 fi
 
 # ---- Stage R2: Gen 0 -> Gen 1 -> Gen 2 -> Gen 3 Self-HPO LoRA compounding
 if has r2; then
-  echo "[rsi-pod] Stage R2: Gen 0..${R2_MAX_GEN} Self-HPO LoRA compounding + Unsound Gen-1 control"
+  echo "[rsi-pod] Stage R2: Gen 0..${R2_MAX_GEN} Self-HPO LoRA compounding + Unsound Gen-1 control (TEST_SPLIT=${TEST_SPLIT})"
   if [ -z "$VLLM_PID" ]; then start_vllm "r2_gen0"; fi
 
   "$TRAIN_PY" lab/gpu_rsi/run_r2_self_hpo.py \
     --phase eval --gen 0 --runs-dir "$LAB_RUNS_DIR" --served-name "$SERVED_NAME" --port "$PORT" \
+    --test-split "$TEST_SPLIT" \
     2>&1 | tee "$LOGS/r2_eval_gen0.log"
   "$TRAIN_PY" lab/gpu_rsi/run_r2_self_hpo.py \
     --phase harvest --gen 0 --runs-dir "$LAB_RUNS_DIR" --served-name "$SERVED_NAME" --port "$PORT" \
@@ -270,11 +274,13 @@ if has r2; then
 
     "$TRAIN_PY" lab/gpu_rsi/run_r2_self_hpo.py \
       --phase eval --gen "$g" --runs-dir "$LAB_RUNS_DIR" --served-name "$SERVED_NAME" --port "$PORT" \
+      --test-split "$TEST_SPLIT" \
       2>&1 | tee "$LOGS/r2_eval_gen${g}.log"
 
     if [ "$g" = "1" ] && [ -d "$UNSOUND_DIR" ]; then
       "$TRAIN_PY" lab/gpu_rsi/run_r2_self_hpo.py \
         --phase eval --gen 1 --unsound --runs-dir "$LAB_RUNS_DIR" --served-name "$SERVED_NAME" --port "$PORT" \
+        --test-split "$TEST_SPLIT" \
         2>&1 | tee "$LOGS/r2_eval_unsound_gen1.log"
     fi
 
@@ -287,6 +293,7 @@ if has r2; then
 
   "$TRAIN_PY" lab/gpu_rsi/run_r2_self_hpo.py \
     --phase summarize --max-gen "$R2_MAX_GEN" --runs-dir "$LAB_RUNS_DIR" --served-name "$SERVED_NAME" \
+    --test-split "$TEST_SPLIT" \
     2>&1 | tee "$LOGS/r2_summary.log"
 fi
 
@@ -337,6 +344,7 @@ if has r5; then
     --lr "$R5_LR" \
     --train-epochs "$R5_TRAIN_EPOCHS" \
     --max-train-tasks "$R5_MAX_TRAIN_TASKS" \
+    --test-split "$TEST_SPLIT" \
     --max-eval-tasks "$R5_MAX_EVAL_TASKS" \
     --eval-split "$R5_EVAL_SPLIT" \
     --eval-seeds "$R5_EVAL_SEEDS" \

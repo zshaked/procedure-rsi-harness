@@ -41,6 +41,14 @@ from tasks_bundle import (  # noqa: E402
     assert_zero_train_test_overlap,
     evaluate_code_in_subprocess,
 )
+from tasks_powered_100 import (  # noqa: E402
+    TEST_100,
+    TEST_SPLIT_CHOICES,
+    assert_powered_100_disjointness,
+    compute_split_mde_table,
+    estimate_paired_mde,
+    get_test_split,
+)
 
 ANTI_ANCHORING_COSINE_THRESHOLD = 0.85
 BEST_OF_K_SEEDS: tuple[int, ...] = (42, 43, 44, 45)
@@ -1463,23 +1471,95 @@ def verify_task_agnostic_checks_zero_false_negatives(
     }
 
 
-def run_strict_preflight(*, check_train: bool = True, check_test: bool = True) -> dict[str, Any]:
-    """Enforce zero train/test overlap AND 0.0%-FN soundness on Train-30 + Test-30."""
+def run_strict_preflight(
+    *,
+    check_train: bool = True,
+    check_test: bool = True,
+    test_split: str = "test30",
+) -> dict[str, Any]:
+    """Enforce zero train/test overlap AND 0.0%-FN soundness on Train-30 + selected test split."""
     overlap = assert_zero_train_test_overlap()
-    report: dict[str, Any] = {"splits": overlap}
+    report: dict[str, Any] = {"splits": overlap, "test_split": test_split}
+    if test_split == "powered100":
+        p100_disj = assert_powered_100_disjointness()
+        report["powered_100_disjointness"] = p100_disj
     if check_train:
         tr = verify_sound_checks_zero_false_negatives(TRAIN_30)
         report["train_30_sound_preflight"] = tr
         if not tr["all_zero_false_negatives"]:
             raise RuntimeError(f"TRAIN_30 preflight failed: {tr}")
     if check_test:
-        te = verify_sound_checks_zero_false_negatives(TEST_30)
-        ag = verify_task_agnostic_checks_zero_false_negatives(TEST_30)
+        target_tasks = get_test_split(test_split)
+        te = verify_sound_checks_zero_false_negatives(target_tasks)
+        ag = verify_task_agnostic_checks_zero_false_negatives(target_tasks)
+        report["test_sound_preflight"] = te
+        report["test_task_agnostic_preflight"] = ag
+        # Backwards-compatible aliases
         report["test_30_sound_preflight"] = te
         report["test_30_task_agnostic_preflight"] = ag
         if not (te["all_zero_false_negatives"] and ag["all_zero_false_negatives"]):
-            raise RuntimeError(f"TEST_30 preflight failed: sound={te}, agnostic={ag}")
+            raise RuntimeError(f"{test_split} preflight failed: sound={te}, agnostic={ag}")
     return report
+
+
+def run_pre_run_base_repeat_mde(
+    client: PodLLMClient,
+    tasks: list[BenchmarkTask] | tuple[BenchmarkTask, ...],
+    *,
+    model: str,
+    n_tasks_total: int | None = None,
+    repeat_tasks: int = 5,
+    repeats_per_task: int = 2,
+    temperature: float = 0.5,
+    max_tokens: int = 1536,
+    seeds_per_task: int = 1,
+) -> dict[str, Any]:
+    """Measure pre-run base repeat noise on a small pilot slice and compute paired MDE via `estimate_paired_mde`."""
+    total_n = int(n_tasks_total if n_tasks_total is not None else len(tasks))
+    sample_tasks = list(tasks[: max(0, min(int(repeat_tasks), len(tasks)))])
+    k_rep = max(2, int(repeats_per_task)) if sample_tasks else 0
+
+    bin_repeats: list[list[float]] = []
+    asrt_repeats: list[list[float]] = []
+    for task in sample_tasks:
+        b_row: list[float] = []
+        a_row: list[float] = []
+        for r_idx in range(k_rep):
+            res = run_plain_arm(
+                client,
+                task,
+                model=model,
+                arm_name="mde_base_repeat",
+                temperature=temperature,
+                seed=101 + r_idx,
+                max_tokens=max_tokens,
+                eval_hidden=True,
+            )
+            b_row.append(1.0 if res.hidden_passed else 0.0)
+            a_row.append(float(res.hidden_pass_fraction))
+        bin_repeats.append(b_row)
+        asrt_repeats.append(a_row)
+
+    pass_mde = estimate_paired_mde(
+        total_n,
+        base_repeat_scores=bin_repeats if sample_tasks else None,
+        seeds_per_task=seeds_per_task,
+    )
+    asrt_mde = estimate_paired_mde(
+        total_n,
+        base_repeat_scores=asrt_repeats if sample_tasks else None,
+        seeds_per_task=seeds_per_task,
+    )
+    return {
+        "n_tasks_total": total_n,
+        "seeds_per_task": int(seeds_per_task),
+        "repeat_tasks_sampled": len(sample_tasks),
+        "repeats_per_task": k_rep,
+        "repeat_temperature": float(temperature),
+        "pass_at_1_mde": pass_mde,
+        "assertion_score_mde": asrt_mde,
+        "split_mde_table": compute_split_mde_table(seeds_per_task=seeds_per_task),
+    }
 
 
 # ---------------------------------------------------------------------------

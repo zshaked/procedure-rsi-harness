@@ -4,7 +4,7 @@ Maintained by `antigravity-macmini` (branch `agent/antigravity-macmini/t4-grpo-8
 Runs the self-contained Recursive Self-Improvement & Verifiable-RL suite (`lab/gpu_rsi/` + `lab/sagemaker/train_appworld_grpo.py`, Stages **R1–R5**) on the **exact same work GPU pod** and local weights as `lab/gpu/run_gpu.sh` (**G0–G3 + T3**).
 
 - **Zero Hugging Face downloads at runtime:** enforces `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1`; loads strictly from local `MODEL_PATH`.
-- **Zero external benchmark dependencies for R1–R3 & R5 (`code_bundle`):** `lab/gpu_rsi/tasks_bundle.py` bundles all 60 verified tasks (`CORE_15` + `EXT_15` = 30 held-out / 201 assertions; `TRAIN_30` = 30 strictly disjoint train / 150 assertions) with 0.0%-FN preflight. Stage **R5** also supports `--env appworld` (Track **T4** in `lab/coord/PROGRAM.md`).
+- **Zero external benchmark dependencies for R1–R3 & R5 (`code_bundle`):** `lab/gpu_rsi/tasks_bundle.py` + `lab/gpu_rsi/tasks_powered_100.py` bundle all **100** held-out verified tasks (`CORE_15` + `EXT_15` + `POWERED_70` = `TEST_100`, **691** hidden assertions; `TRAIN_30` = 30 strictly disjoint train / 150 assertions) with 0.0%-FN preflight and `0` overlap against `TRAIN_30` and `frontier_curriculum.py`. Stage **R5** also supports `--env appworld` (Track **T4** in `lab/coord/PROGRAM.md`).
 - **8× L40S Split-GPU (`SPLIT_GPU=1`)**: keeps vLLM live continuously on **GPUs 0–3** (`SERVE_GPUS="0,1,2,3"`, runtime LoRA hot-reload enabled) while PyTorch + PEFT trains R2/R4/R5 on **GPUs 4–7** (`TRAIN_GPUS="4,5,6,7"`), eliminating vLLM teardown/restart overhead and cutting pod wall time ~40%.
 - **Zero-leakage paste-back:** outputs live under `$LAB_RUNS_DIR` (outside the repo). `summarize_rsi.py` runs a fail-closed leak scanner (refuses output if any URL, home path, key, code, or rubric text appears) and prints one compact numbers-only JSON (`rsi_pod_summary.json`) to paste back.
 
@@ -125,6 +125,7 @@ MODEL_PATH=/path/to/local/weights SERVED_NAME=qwen3-aw \
 | `VLLM_EXTRA` | `""` | Extra vLLM CLI flags (e.g., `--tensor-parallel-size 4 --max-model-len 16384`) |
 | `LAB_RUNS_DIR` | `~/lab_runs` | Output root strictly outside the git repo |
 | `POD_NO_THINK` | `1` | Appends Qwen3 `/no_think` (`0` for non-Qwen3 or thinking mode) |
+| `TEST_SPLIT` | `powered100` | Held-out `code_bundle` split for R1/R2/R5: `powered100` (100 tasks / 691 assertions), `test30` (30 / 201), or `core15` (15 / 96) |
 | `R2_MAX_GEN` | `3` | Number of Self-HPO LoRA generations (`Gen 0 -> Gen 3`) |
 | `R2_RECOVERY_W` | `2.0` | Advantage weight for multi-attempt recovery wins |
 | `QLORA_4BIT` | `0` | Set `1` to use 4-bit NF4 QLoRA during R2/R5 |
@@ -134,19 +135,34 @@ MODEL_PATH=/path/to/local/weights SERVED_NAME=qwen3-aw \
 | `R5_GROUP_SIZE` | `8` | On-policy rollouts $G$ per train task |
 | `R5_CLIP_LOW` / `R5_CLIP_HIGH` | `0.20` / `0.28` | DAPO asymmetric Clip-Higher bounds |
 | `R5_KL_BETA` | `0.04` | Schulman k3 reference-policy KL anchor weight |
-| `R5_MAX_TRAIN_TASKS` / `R5_EVAL_SPLIT` | `30` / `dev` | Train task cap (`50` for T4 AppWorld pilot) & held-out eval split |
+| `R5_MAX_TRAIN_TASKS` / `R5_EVAL_SPLIT` | `30` / `dev` | Train task cap (`50` for T4 AppWorld pilot) & AppWorld held-out eval split (`R5_MAX_EVAL_TASKS=0` auto-uses full `TEST_SPLIT` for `code_bundle`) |
 | `R5_EVAL_SEEDS` | `100,101,102` | Paired seeds for the 2×2 evaluation matrix (`100,101,102,103,104` for main) |
 | `R5_HARNESS_DIR` | `""` | Optional AppWorld harness directory (`guidance.md`) for `base_harness` & `rl_harness` |
 | `R5_PILOT_MDE` | `0.08` | MDE gate threshold on `rl - base` `Pass@1` |
 
 ---
 
-## 5. What Each Stage Measures & What to Paste Back
+## 5. Statistical Power: Powered `n=100` Lockbox (`TEST_SPLIT=powered100`)
+
+Binary `Pass@1` on `n=15` (`core15`) or `n=30` (`test30`) is statistically underpowered for moderate harness/weight gains (`+10–15 pp`). The 8-GPU pod defaults to `TEST_SPLIT=powered100` (`TEST_100`: `CORE_15` + `EXT_15` + 70 deterministic multi-constraint held-out tasks across 7 real-world families = **100 tasks / 691 hidden assertions**, `0.0%` FN, strictly disjoint from `TRAIN_30` and `frontier_curriculum.py`):
+
+| Split (`--test-split`) | Tasks ($n$) | Hidden Assertions | Exact McNemar ($b=0, p<0.05$) Min Lift | Paired MDE ($\sigma_{\text{run}}=0.15$) | Paired MDE ($\sigma_{\text{run}}=0.25$) | Paired MDE ($\sigma_{\text{run}}=0.35$) |
+|---|---:|---:|---:|---:|---:|---:|
+| `core15` | 15 | 96 | +40.0 pp (`6/15`) | 16.50 pp | 27.50 pp | 38.51 pp |
+| `test30` | 30 | 201 | +20.0 pp (`6/30`) | 11.23 pp | 18.71 pp | 26.20 pp |
+| **`powered100`** | **100** | **691** | **+6.0 pp (`6/100`)** | **6.00 pp** (−63.6% vs `n=15`) | **10.00 pp** (−46.6% vs `n=30`) | **14.01 pp** (−46.5% vs `n=30`) |
+
+> Paired 80%-power MDE at $\alpha=0.05$ two-sided, $s=1$ seed/task: $\text{MDE} = (t_{0.975,n-1} + t_{0.80,n-1})\sqrt{2\sigma_{\text{run}}^2 / (s \cdot n)}$.
+> Both `run_r1_sound_exec.py` and `run_r2_self_hpo.py` run a quick pre-run base-repeat calibration (`estimate_paired_mde`) and report empirical $\sigma_{\text{run}}$ + analytical MDE grid in `pre_run_mde` (also propagated into `rsi_pod_summary.json`).
+
+---
+
+## 6. What Each Stage Measures & What to Paste Back
 
 | Stage | Design | Key Metrics in `rsi_pod_summary.json` |
 |---|---|---|
-| **R1** | 5 compute-matched arms on `CORE_15 + EXT_15` (`n=30`, `201` assertions): `plain`, `prose_guardrails`, `best_of_k` (`k=4`), `sound_exec_task_agnostic`, `sound_exec_mbr` | Primary binary **Pass@1**, exact McNemar $p$-value, 10k paired bootstrap 95% CI, **Pool Oracle**, secondary Assertion Score |
-| **R2** | `Gen 0 -> Gen 1 -> Gen 2 -> Gen 3` LoRA compounding + `unsound_gen1` negative control (`TRAIN_30` harvest with zero hidden-test access, evaluated on `TEST_30`) | 1-shot `plain_gen{g}` Pass@1, `sound_exec_gen{g}` Pass@1, **Pool Oracle** (`broke_gen0_pool_oracle`), **Discovery Acceleration (`EPB`)**, McNemar & bootstrap CIs |
+| **R1** | 5 compute-matched arms on `TEST_SPLIT` (default `powered100`: `n=100`, `691` assertions; plus `core_15_subset` & `test_30_subset`): `plain`, `prose_guardrails`, `best_of_k` (`k=4`), `sound_exec_task_agnostic`, `sound_exec_mbr` | Pre-run base-repeat MDE (`pre_run_mde`), primary binary **Pass@1**, exact McNemar $p$-value, 10k paired bootstrap 95% CI, **Pool Oracle**, secondary Assertion Score |
+| **R2** | `Gen 0 -> Gen 1 -> Gen 2 -> Gen 3` LoRA compounding + `unsound_gen1` negative control (`TRAIN_30` harvest with zero hidden-test access, evaluated on `TEST_SPLIT`) | Pre-run base-repeat MDE (`pre_run_mde`), 1-shot `plain_gen{g}` Pass@1, `sound_exec_gen{g}` Pass@1, **Pool Oracle** (`broke_gen0_pool_oracle`), **Discovery Acceleration (`EPB`)**, McNemar & bootstrap CIs |
 | **R3** | Level-2 verifier synthesis meta-trained on `reconciliation + data_pipeline` (`n=20`), gated at `0.0%` FN, transferred to unseen `algorithmic` (`n=10`) + optional AppWorld `G0–G3` trace audit | `l2_prose_meta` vs `l2_unsound_verifier` vs `l2_sound_verifier` Pass@1 & unseen FN counts + AppWorld audit counts |
 | **R4** | Edit-grouped within-task CV ensemble world model on `$LAB_RUNS_DIR/appworld/runs.jsonl` (skips gracefully if `G3` hasn't run yet) | **Within-task Spearman** (primary gate: CI low > 0.22), cluster-bootstrap 95% CI, within-task permutation $p$, pooled confound diagnostic, Brier/AUC/ECE, **OOD/ID uncertainty ratio** |
 | **R5 (T4)** | Multi-turn verifiable-reward LoRA **GRPO / DAPO** (`clip_low=0.20, clip_high=0.28`, zero-variance group skip, k3 KL anchor) + exact **2×2 Evaluation Matrix** (`base`, `base_harness`, `rl`, `rl_harness`) | Reward curve & zero-var skip rate; paired **`rl - base`** (primary), `harness_on_base`, `harness_on_rl`, and **2×2 interaction** `(rl_harness - rl) - (base_harness - base)` with 10k task-clustered bootstrap 95% CIs, exact McNemar $p$-values, and `pilot_mde_gate` |

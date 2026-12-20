@@ -39,6 +39,7 @@ from sound_harness import (  # noqa: E402
     default_no_think,
     run_best_of_k_arm,
     run_plain_arm,
+    run_pre_run_base_repeat_mde,
     run_prose_guardrails_arm,
     run_sound_exec_mbr_arm,
     run_sound_exec_task_agnostic_arm,
@@ -46,6 +47,11 @@ from sound_harness import (  # noqa: E402
     summarize_arm_results,
 )
 from tasks_bundle import CORE_15, TEST_30, BenchmarkTask  # noqa: E402
+from tasks_powered_100 import (  # noqa: E402
+    TEST_SPLIT_CHOICES,
+    estimate_paired_mde,
+    get_test_split,
+)
 
 R1_ARMS: tuple[str, ...] = (
     "plain",
@@ -126,21 +132,28 @@ def run_r1(
     runs_dir: Path,
     model: str,
     arms: list[str] | tuple[str, ...] = R1_ARMS,
+    test_split: str = "test30",
     mock: bool = False,
     port: int = 8766,
     base_url: str | None = None,
     no_think: bool = True,
-    max_tasks: int = 30,
+    max_tasks: int | None = None,
     max_tokens: int = 1536,
+    mde_repeat_tasks: int = 5,
+    mde_repeats: int = 2,
     reset: bool = False,
     n_bootstrap: int = 10000,
     verbose: bool = True,
 ) -> dict[str, Any]:
     """Run Stage R1 across selected arms with per-task resumable JSONL checkpointing."""
     t0 = time.perf_counter()
-    preflight = run_strict_preflight(check_train=False, check_test=True)
+    preflight = run_strict_preflight(check_train=False, check_test=True, test_split=test_split)
 
-    tasks = list(TEST_30[:max_tasks])
+    split_tasks = list(get_test_split(test_split))
+    if max_tasks is not None and max_tasks > 0:
+        tasks = split_tasks[:max_tasks]
+    else:
+        tasks = split_tasks
     r1_dir = runs_dir / "rsi_pod" / "r1"
     r1_dir.mkdir(parents=True, exist_ok=True)
 
@@ -149,6 +162,34 @@ def run_r1(
         client = MockPodClient(tasks)
     else:
         client = VLLMClient(base_url=base_url, port=port, default_model=model, no_think=no_think)
+
+    # Pre-run base repeat MDE calibration (persisted so resumed runs skip redundant calls)
+    mde_path = r1_dir / f"pre_run_mde_{test_split}_n{len(tasks)}.json"
+    if reset and mde_path.is_file():
+        mde_path.unlink()
+    if mde_path.is_file():
+        pre_run_mde = json.loads(mde_path.read_text(encoding="utf-8"))
+    else:
+        pre_run_mde = run_pre_run_base_repeat_mde(
+            client,
+            tasks,
+            model=model,
+            n_tasks_total=len(tasks),
+            repeat_tasks=mde_repeat_tasks,
+            repeats_per_task=mde_repeats,
+            temperature=0.5,
+            max_tokens=max_tokens,
+            seeds_per_task=1,
+        )
+        mde_path.write_text(json.dumps(pre_run_mde, indent=2), encoding="utf-8")
+    if verbose:
+        pm = pre_run_mde["pass_at_1_mde"]
+        print(
+            f"[R1:MDE] split={test_split} n={len(tasks)} "
+            f"run_sd={pm['run_sd']:.3f} -> paired_MDE={pm['mde_pp']:.2f}pp "
+            f"(McNemar b=0 min={pm['mcnemar_b0_min_pp']:.1f}pp, grid={pm['reference_grid']})",
+            flush=True,
+        )
 
     results_by_arm: dict[str, list[ArmRunResult]] = {}
 
@@ -177,9 +218,11 @@ def run_r1(
 
     arm_summaries = {arm: summarize_arm_results(rows) for arm, rows in results_by_arm.items()}
 
-    # Subset summary for CORE_15 (for direct comparison against prior 4B/14B runs)
+    # Subset summaries for CORE_15 and TEST_30 (for direct comparison across prior runs)
     core_ids = {t.task_id for t in CORE_15}
+    test30_ids = {t.task_id for t in TEST_30}
     core_subset: dict[str, Any] = {}
+    test30_subset: dict[str, Any] = {}
     for arm, rows in results_by_arm.items():
         crows = [r for r in rows if r.task_id in core_ids]
         if crows:
@@ -191,22 +234,39 @@ def run_r1(
                 "pool_oracle_rate": s["pool_oracle_rate"],
                 "mean_assertion_score": s["mean_assertion_score"],
             }
+        if test_split == "powered100":
+            t30_rows = [r for r in rows if r.task_id in test30_ids]
+            if t30_rows:
+                s30 = summarize_arm_results(t30_rows)
+                test30_subset[arm] = {
+                    "n_tasks": s30["n_tasks"],
+                    "pass_count": s30["pass_count"],
+                    "pass_at_1": s30["pass_at_1"],
+                    "pool_oracle_rate": s30["pool_oracle_rate"],
+                    "mean_assertion_score": s30["mean_assertion_score"],
+                }
 
     summary: dict[str, Any] = {
         "stage": "R1_sound_exec_scaling",
         "mode": "mock" if mock else "live",
         "model": model,
         "no_think": bool(no_think),
+        "test_split": test_split,
         "n_tasks": len(tasks),
         "total_hidden_assertions": sum(len(t.hidden_tests) for t in tasks),
         "elapsed_secs": round(time.perf_counter() - t0, 2),
+        "pre_run_mde": pre_run_mde,
         "preflight": {
+            "test_split": test_split,
+            "test_sound_fn_rate": preflight["test_sound_preflight"]["false_negative_rate"],
+            "test_agnostic_fn_rate": preflight["test_task_agnostic_preflight"]["false_negative_rate"],
             "test_30_sound_fn_rate": preflight["test_30_sound_preflight"]["false_negative_rate"],
             "test_30_agnostic_fn_rate": preflight["test_30_task_agnostic_preflight"]["false_negative_rate"],
             "train_test_overlap": preflight["splits"]["id_overlap"],
         },
         "arms": arm_summaries,
         "core_15_subset": core_subset,
+        "test_30_subset": test30_subset if test30_subset else None,
         "pairwise_vs_sound_exec_mbr": compute_pairwise_vs_focal(
             results_by_arm, focal_arm="sound_exec_mbr", n_resamples=n_bootstrap
         ),
@@ -228,8 +288,16 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8766")))
     ap.add_argument("--base-url", default=os.environ.get("LAB_PROXY_URL", ""))
     ap.add_argument("--arms", nargs="+", default=list(R1_ARMS), choices=list(R1_ARMS))
-    ap.add_argument("--max-tasks", type=int, default=30)
+    ap.add_argument(
+        "--test-split",
+        choices=list(TEST_SPLIT_CHOICES),
+        default="test30",
+        help="Held-out evaluation split (default: test30; use powered100 for 100-task lockbox).",
+    )
+    ap.add_argument("--max-tasks", type=int, default=0, help="0 = full selected --test-split.")
     ap.add_argument("--max-tokens", type=int, default=1536)
+    ap.add_argument("--mde-repeat-tasks", type=int, default=5, help="Pilot tasks for pre-run base repeat MDE (0 to skip).")
+    ap.add_argument("--mde-repeats", type=int, default=2, help="Base repeats per pilot task for MDE calibration.")
     ap.add_argument("--no-think", dest="no_think", action="store_true", default=default_no_think())
     ap.add_argument("--think", dest="no_think", action="store_false")
     ap.add_argument("--reset", action="store_true", help="Clear existing R1 checkpoints before running.")
@@ -241,12 +309,15 @@ def main() -> int:
         runs_dir=Path(a.runs_dir).expanduser(),
         model=a.model,
         arms=a.arms,
+        test_split=a.test_split,
         mock=a.mock,
         port=a.port,
         base_url=a.base_url or None,
         no_think=a.no_think,
-        max_tasks=a.max_tasks,
+        max_tasks=(a.max_tasks if a.max_tasks > 0 else None),
         max_tokens=a.max_tokens,
+        mde_repeat_tasks=a.mde_repeat_tasks,
+        mde_repeats=a.mde_repeats,
         reset=a.reset,
         n_bootstrap=2000 if a.mock else 10000,
         verbose=not a.quiet,
