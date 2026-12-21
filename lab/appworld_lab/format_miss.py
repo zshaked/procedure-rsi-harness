@@ -73,5 +73,44 @@ def main():
           f" of the {t1+o1} runs it fires on, {t1} time out")
 
 
+def tail_code(reply):
+    """The 256-count rule. True when the reply has exactly one ``` marker and some suffix of the
+    lines before it (from any line start to the marker) parses with ast.parse and contains the
+    text 'apis.' or 'print('. The suffix may be a fragment of what the model wrote; text after
+    the marker is ignored. Parsing only, no execution."""
+    import ast
+    t = reply or ""
+    if t.count("```") != 1:
+        return False
+    lines = t.split("```")[0].rstrip().split("\n")
+    for i in range(len(lines)):
+        body = "\n".join(lines[i:]).strip()
+        if not body or not ("apis." in body or "print(" in body):
+            continue
+        try:
+            ast.parse(body)
+            return True
+        except SyntaxError:
+            pass
+    return False
+
+
+def by_variant():
+    rows = [json.loads(l) for l in open(RUNS) if l.strip()]
+    V = [r for r in rows if TAG.fullmatch(r.get("tag", "")) and r["completed"]]
+    runs = collections.Counter(); steps = collections.Counter(); miss = collections.Counter(); rec = collections.Counter()
+    for r in V:
+        v = r["tag"][-4:]; runs[v] += 1
+        for s in (json.loads(l) for l in open(r["trajectory"]) if l.strip()):
+            steps[v] += 1
+            if (s.get("output") or "").startswith("No ```python block found"):
+                miss[v] += 1; rec[v] += tail_code(s.get("reply"))
+    print("variant runs steps misses lone-fence-code  (variant pilot only, no plain runs)")
+    for v in sorted(runs):
+        print(f"  {v} {runs[v]:3d} {steps[v]:5d} {miss[v]:4d} {rec[v]:4d}")
+    print(f"  all  {sum(runs.values()):3d} {sum(steps.values()):5d} {sum(miss.values()):4d} {sum(rec.values()):4d}")
+
+
 if __name__ == "__main__":
-    main()
+    import sys
+    by_variant() if "--by-variant" in sys.argv else main()
