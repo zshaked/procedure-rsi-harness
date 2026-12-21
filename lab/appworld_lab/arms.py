@@ -260,8 +260,11 @@ class Search:
         return recs
 
     def _eval(self, h: Path | None, tasks, seeds, label, parent=None, diff=None):
-        # plain-agent runs do not depend on the search: one shared tag, reused across searches and arms
-        tag = f"plain_{self.env.name}" if h is None else f"{self.tag}_{label}"
+        # Plain-agent runs get a per-search tag by default, so each search measures its own baseline.
+        # A shared tag lets run_many resume from another search's rows: cheaper, but the searches are
+        # then not independent. Opt in with --shared-baseline.
+        shared = getattr(self.a, "shared_baseline", False)
+        tag = (f"plain_{self.env.name}" if shared else f"{self.tag}_plain") if h is None else f"{self.tag}_{label}"
         jobs = [dict(task=t, seed=100 + s, harness=str(h) if h else None, tag=tag,
                      arm=self.tag.split("_")[0], parent=parent, diff=diff) for s in range(seeds) for t in tasks]
         return self._run(jobs)
@@ -682,6 +685,8 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--budget-usd", type=float, default=0.0, help="stop starting work past this spend (usage)")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--shared-baseline", action="store_true",
+                    help="reuse plain-agent runs across searches (cheaper; searches are no longer independent)")
     ap.add_argument("--ablations", default="full,nogate,nocritic,flatmem,narrow",
                     help="full uses wide scope, so 'wide' repeats it")
     ap.add_argument("--gate-subset", type=int, default=0, help="gate on a diverse subset of validation tasks (0: all)")
