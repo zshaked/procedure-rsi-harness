@@ -26,6 +26,7 @@ import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import baseline  # noqa: E402
 import llm  # noqa: E402
 
 RUNS = Path(os.environ.get("LAB_RUNS_DIR", Path.home() / "lab_runs"))
@@ -75,10 +76,15 @@ STOP = ["```output", "Output:\n```"]  # the model must not write the REPL's outp
 def run_task(task_id: str, *, tag: str, harness: str | None, max_steps: int = 40, seed: int = 100,
              arm: str = "plain", parent: str | None = None, edit_diff: str | None = None,
              instruction_override: str | None = None, check_code: str | None = None,
-             parallel: bool = False) -> dict:
+             parallel: bool = False, contract: str | None = None,
+             obs_char_limit: int | None = None) -> dict:
     """Run and grade one task. With check_code (synthetic tasks, A8) the grade is that check:
     code run in the same world after the agent finishes, printing CHECK PASS or CHECK FAIL."""
     from appworld import AppWorld  # imported late so --help works without AppWorld
+    # contract=None keeps the archived loop below untouched; a named contract (baseline.py) is opt-in
+    bc = baseline.get(contract, obs_char_limit) if contract else None
+    if obs_char_limit is not None and not bc:
+        raise ValueError("obs_char_limit needs a named contract")
     hv = harness_version(harness)
     # unique per execution: repeats of the same (tag, task, seed, harness) never share an output
     # folder or an AppWorld experiment (concurrent copies once overwrote each other's files)
@@ -92,27 +98,34 @@ def run_task(task_id: str, *, tag: str, harness: str | None, max_steps: int = 40
     with AppWorld(task_id=task_id, experiment_name=f"lab_{tag}_s{seed}_{hv}_{run_id}", random_seed=seed) as world:
         sup = world.task.supervisor
         guide = harness_text(harness)
-        system = SYSTEM + (f"\n\n# Additional guidance\n{guide}" if guide else "")
+        system = (bc.system if bc else SYSTEM) + (f"\n\n# Additional guidance\n{guide}" if guide else "")
         instruction = instruction_override or world.task.instruction
         user = (f"Supervisor: {sup.first_name} {sup.last_name} ({sup.email}, {sup.phone_number})\n"
                 f"Task: {instruction}")
         msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         try:
             for steps in range(1, max_steps + 1):
-                r = llm.chat(msgs, stop=STOP, temperature=AGENT_TEMP, dry_reply=None if steps < 2 else
+                r = llm.chat(msgs, stop=list(bc.stop) if bc else STOP, temperature=AGENT_TEMP, dry_reply=None if steps < 2 else
                              "```python\napis.supervisor.complete_task()\n```")
                 toks_in += r["prompt_tokens"]
                 toks_out += r["completion_tokens"]
                 cost += r["cost"]
-                code = code_of(r["text"])
-                obs = (world.execute(code) if code else
-                       "No ```python block found. Reply with exactly one python code block.")
-                obs = str(obs)
-                if len(obs) > 6000:
-                    obs = obs[:6000] + f"\n...[truncated {len(obs) - 6000} chars]"
+                status = None
+                if bc:
+                    act = bc.parse_action(r["text"])
+                    code, status = act.code, act.status
+                    obs = bc.clip(str(world.execute(code) if code is not None else bc.format_feedback(act)))
+                else:
+                    code = code_of(r["text"])
+                    obs = (world.execute(code) if code else
+                           "No ```python block found. Reply with exactly one python code block.")
+                    obs = str(obs)
+                    if len(obs) > 6000:
+                        obs = obs[:6000] + f"\n...[truncated {len(obs) - 6000} chars]"
                 with traj.open("a") as fh:
                     fh.write(json.dumps({"step": steps, "reply": r["text"], "code": code,
-                                         "output": obs, "tokens_in": r["prompt_tokens"],
+                                         "output": obs, **({"action_status": status} if bc else {}),
+                                         "tokens_in": r["prompt_tokens"],
                                          "tokens_out": r["completion_tokens"], "cost": r["cost"]}) + "\n")
                 msgs += [{"role": "assistant", "content": r["text"]},
                          {"role": "user", "content": f"Output:\n```\n{obs}\n```"}]
@@ -137,7 +150,8 @@ def run_task(task_id: str, *, tag: str, harness: str | None, max_steps: int = 40
            "parent_version": parent, "edit_diff": edit_diff, "instruction": instruction,
            "synthetic": bool(check_code),
            "model": "dry-run" if llm.dry() else (f"local:{llm.LOCAL_MODEL}" if llm.local() else llm.MODEL),
-           "temperature": AGENT_TEMP, "harness": hv,
+           "temperature": AGENT_TEMP, "harness": hv, "max_steps": max_steps,
+           "contract": bc.identity() if bc else None,
            "harness_dir": harness, "completed": bool(steps and not err), "steps": steps,
            "success": bool(ev.get("success")), "pass_count": ev.get("pass_count"),
            "num_tests": ev.get("num_tests"),
@@ -167,6 +181,8 @@ def main() -> None:
     ap.add_argument("--harness", default="", help="dir with guidance.md; default: plain agent")
     ap.add_argument("--max-steps", type=int, default=40)
     ap.add_argument("--seed", type=int, default=100)
+    ap.add_argument("--contract", default="", help="baseline contract id (baseline.py); default: archived loop")
+    ap.add_argument("--obs-char-limit", type=int, default=None, help="required with a non-legacy --contract")
     ap.add_argument("--max-usd", type=float, default=0.0, help="stop starting tasks past this spend")
     a = ap.parse_args()
     if a.tasks:
@@ -181,7 +197,8 @@ def main() -> None:
         if a.max_usd and total >= a.max_usd:
             print(f"stopping: ${total:.2f} >= --max-usd {a.max_usd}", flush=True)
             break
-        r = run_task(t, tag=a.tag, harness=a.harness or None, max_steps=a.max_steps, seed=a.seed)
+        r = run_task(t, tag=a.tag, harness=a.harness or None, max_steps=a.max_steps, seed=a.seed,
+                     contract=a.contract or None, obs_char_limit=a.obs_char_limit)
         total += r["cost_ledger"] if r["cost_ledger"] is not None else r["cost_usage"]
         print(f"{t}: success={r['success']} tests={r['pass_count']}/{r['num_tests']} steps={r['steps']} "
               f"tok={r['tokens_in']}/{r['tokens_out']} ${r['cost_ledger']} ({r['cost_usage']} by usage) "

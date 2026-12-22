@@ -1,0 +1,133 @@
+"""Offline checks for the versioned AppWorld baseline contract (no model calls, no AppWorld).
+
+    python3 lab/test_aw_baseline.py
+"""
+import ast
+import sys
+from pathlib import Path
+
+LAB = Path(__file__).resolve().parent
+sys.path.insert(0, str(LAB / "appworld_lab"))
+import baseline as B  # noqa: E402
+
+F = "```"
+REPLIES = {
+    "ok": f"I will look.\n{F}python\nprint(1)\n{F}",
+    "ok_py": f"{F}py\nprint(1)\n{F}",
+    "ok_extra_blocks": f"{F}python\nprint(1)\n{F}\nOutput:\n{F}python\nprint(2)\n{F}",
+    "no_fence": "I think the task is done.",
+    "empty_reply": "  \n",
+    "unlabelled_fence": f"{F}\nprint(1)\n{F}",
+    "lone_closing_fence": f"print(1)\n{F}",
+    "unclosed_block": f"{F}python\nprint(1)\n",
+    "empty_block": f"{F}python\n\n{F}",
+    "other_language": f"{F}bash\nls\n{F}",
+}
+
+
+def agent_source():
+    return (LAB / "appworld_lab" / "agent.py").read_text()
+
+
+def agent_constants():
+    """SYSTEM, STOP and code_of from agent.py without importing it (it needs the lab's llm module)."""
+    tree = ast.parse(agent_source())
+    ns = {"re": __import__("re")}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") in ("SYSTEM", "STOP"):
+            exec(compile(ast.Module([node], []), "agent", "exec"), ns)
+        if isinstance(node, ast.FunctionDef) and node.name == "code_of":
+            node.returns = None
+            node.args.args[0].annotation = None
+            exec(compile(ast.Module([node], []), "agent", "exec"), ns)
+    return ns
+
+
+def test_legacy_contract_is_the_archived_baseline():
+    ns, c = agent_constants(), B.get("aw-base-0")
+    assert c.system == ns["SYSTEM"], "aw-base-0 prompt drifted from agent.SYSTEM"
+    assert list(c.stop) == ns["STOP"] and c.obs_char_limit == 6000
+    src = agent_source()
+    for name, reply in REPLIES.items():
+        act, old = c.parse_action(reply), ns["code_of"](reply)
+        assert act.code == (old if old else None), name   # archived loop: `if code`
+        if act.code is None:
+            assert c.format_feedback(act) in src, "aw-base-0 feedback drifted from agent.py"
+    long = "x" * 6500
+    assert c.clip(long) == long[:6000] + "\n...[truncated 500 chars]" and c.clip("x" * 6000) == "x" * 6000
+
+
+def test_candidate_runs_only_explicit_blocks_and_same_text_as_legacy():
+    old, new = B.get("aw-base-0"), B.get("aw-base-1", 6000)
+    for name, reply in REPLIES.items():
+        a = new.parse_action(reply)
+        want = {"ok_py": "ok", "lone_closing_fence": "unlabelled_fence", "other_language": "unlabelled_fence"}
+        assert a.status == want.get(name, name), (name, a.status)
+        if a.code is not None:
+            assert a.code == old.parse_action(reply).code, name   # never anything legacy would not run
+    for name in ("unlabelled_fence", "lone_closing_fence", "unclosed_block", "no_fence", "other_language",
+                 "empty_reply", "empty_block"):
+        assert new.parse_action(REPLIES[name]).code is None, f"inferred fragment executed: {name}"
+
+
+def test_feedback_is_targeted_and_only_for_misses():
+    c = B.get("aw-base-1f", 4000)
+    seen = set()
+    for status in B.MISS:
+        fb = c.format_feedback(B.Action(None, status))
+        assert fb.startswith("Nothing was run") and "```python" in fb
+        seen.add(fb)
+    assert len(seen) == len(B.MISS), "each miss type needs its own message"
+    try:
+        c.format_feedback(B.Action("print(1)", "ok"))
+        raise AssertionError("feedback given for a runnable action")
+    except ValueError:
+        pass
+
+
+def test_format_and_answer_switches_are_independent():
+    v0, f, a, both = (B.get("aw-base-0"), B.get("aw-base-1f", 6000), B.get("aw-base-1a", 6000),
+                      B.get("aw-base-1", 6000))
+    ans0, ans1 = B._ANSWER["v0"], B._ANSWER["v1"]
+    assert v0.system.endswith(ans0) and f.system.endswith(ans0)
+    assert a.system.endswith(ans1) and both.system.endswith(ans1)
+    assert a.system[: -len(ans1)] == v0.system[: -len(ans0)], "answer-only version changed the format text"
+    assert f.system[: -len(ans0)] == both.system[: -len(ans1)]
+    assert "both" in ans1, "answer rule must cover a task that needs a change and an answer"
+    reply = REPLIES["unlabelled_fence"]
+    assert a.format_feedback(a.parse_action(reply)) == v0.format_feedback(v0.parse_action(reply))
+    assert a.parse_action(REPLIES["empty_block"]).code is None
+
+
+def test_identity_is_deterministic_and_separates_every_setting():
+    ids = [B.get("aw-base-0").identity()] + [B.get(v, n).identity()
+                                              for v in ("aw-base-1f", "aw-base-1a", "aw-base-1") for n in (4000, 6000)]
+    assert len({i["hash"] for i in ids}) == len(ids), "two different contracts share a hash"
+    assert B.get("aw-base-1", 4000).identity() == B.get("aw-base-1", 4000).identity()
+    for i in ids:
+        for key in ("version_id", "parser", "feedback", "obs_char_limit", "stop", "system_sha", "hash"):
+            assert key in i, key
+
+
+def test_no_silent_fallback():
+    for bad in (lambda: B.get("aw-base-9"), lambda: B.get("aw-base-1"), lambda: B.get("aw-base-1", 0),
+                lambda: B.get("aw-base-0", 4000)):
+        try:
+            bad()
+            raise AssertionError("accepted an unknown or under-specified contract")
+        except (KeyError, ValueError):
+            pass
+
+
+def test_agent_default_path_is_untouched():
+    src = agent_source()
+    assert "contract: str | None = None" in src and 'default=""' in src
+    assert "code = code_of(r[\"text\"])" in src and "obs[:6000]" in src, "archived loop removed"
+    assert "bc.system if bc else SYSTEM" in src and "if bc else STOP" in src
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print("ok", name)
