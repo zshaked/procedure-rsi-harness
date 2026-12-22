@@ -1,5 +1,10 @@
 """Is fetching every page of a list tied to solving, within task? Archive only, counts only.
 
+KNOWN FAULT (kept so the earlier board row can be reproduced): this rule treats a literal
+page_index of 1 as the first page, but AppWorld pages start at 0, and it counts a loop that
+sent only page 0 as paging through. It disagrees with the request log on 46 of 147 runs.
+Use paging_requests_check.py, which reads the logged requests, for any conclusion.
+
 A run is "exposed" if it finished with a completion call and called at least one app API that
 accepts page_index (from AppWorld's public API docs). Among exposed runs it "pages through" if
 some pageable call sits inside a for/while loop or page_index is passed a non-constant or a
