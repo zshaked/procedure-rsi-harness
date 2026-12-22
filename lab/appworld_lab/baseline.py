@@ -175,3 +175,57 @@ def get(version_id: str, obs_char_limit: int | None = None) -> Contract:
     elif not isinstance(obs_char_limit, int) or obs_char_limit <= 0:
         raise ValueError(f"{version_id} needs an explicit obs_char_limit")
     return Contract(version_id, fmt, ans, obs_char_limit, guard=guard or "g0")
+
+
+# --- miss and recovery diagnostics, same on the harness path and the weight path (no raw text) ---
+
+VALID = ("ok", "ok_extra_blocks")
+
+
+def episode_summary(statuses, *, completed: bool, error: bool) -> dict:
+    """Summarise one episode from its per-step action statuses.
+
+    statuses: one entry per model reply, in order. Old runs without a contract can pass "ok" for a
+    step whose code was run and "no_code" for any miss. completed: the task's completion call
+    happened (even on the last allowed step). error: the episode stopped on a harness or
+    transport error. terminated_reason is "interrupted_error" if error, else "completed" if
+    completed, else "max_turns"."""
+    s = list(statuses)
+    valid = [x in VALID for x in s]
+    first_miss = valid.index(False) if False in valid else None
+    run = longest = 0
+    for v in valid:
+        run = 0 if v else run + 1
+        longest = max(longest, run)
+    return {"steps": len(s), "status_counts": dict(sorted((k, s.count(k)) for k in set(s))),
+            "n_valid_actions": sum(valid), "n_misses": len(s) - sum(valid),
+            "had_miss": first_miss is not None,
+            "miss_recovered": first_miss is not None and any(valid[first_miss + 1:]),
+            "next_step_recovered_misses": sum(1 for a, b in zip(valid, valid[1:]) if not a and b),
+            "max_consecutive_misses": longest,
+            "terminated_reason": "interrupted_error" if error else "completed" if completed else "max_turns"}
+
+
+def arm_summary(episodes, solved) -> dict:
+    """Aggregate episode summaries for one arm. Every assigned episode stays in the denominator,
+    interrupted ones included. solved: one bool per episode (full solve)."""
+    eps, solved = list(episodes), list(solved)
+    assert len(eps) == len(solved)
+    counts: dict = {}
+    for e in eps:
+        for k, v in e["status_counts"].items():
+            counts[k] = counts.get(k, 0) + v
+    n = len(eps)
+    out = {"episodes_assigned": n, "status_counts": dict(sorted(counts.items())),
+           "total_steps": sum(e["steps"] for e in eps),
+           "total_valid_actions": sum(e["n_valid_actions"] for e in eps),
+           "total_misses": sum(e["n_misses"] for e in eps),
+           "episodes_with_miss": sum(e["had_miss"] for e in eps),
+           "episodes_with_miss_recovered": sum(e["miss_recovered"] for e in eps),
+           "episodes_with_miss_solved": sum(e["had_miss"] and ok for e, ok in zip(eps, solved)),
+           "episodes_solved": sum(map(bool, solved)),
+           "next_step_recovered_misses": sum(e["next_step_recovered_misses"] for e in eps),
+           "mean_max_consecutive_misses": (sum(e["max_consecutive_misses"] for e in eps) / n) if n else None}
+    for reason in ("completed", "max_turns", "interrupted_error"):
+        out[f"episodes_{reason}"] = sum(e["terminated_reason"] == reason for e in eps)
+    return out

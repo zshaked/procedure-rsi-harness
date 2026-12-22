@@ -138,6 +138,26 @@ def test_contract_refuses_instruction_override():
     assert "raise ValueError" in src[guard: guard + 400]
 
 
+def test_miss_and_recovery_summaries():
+    e = B.episode_summary(["ok", "no_fence", "unlabelled_fence", "ok", "empty_reply", "ok_extra_blocks"],
+                          completed=True, error=False)
+    assert (e["n_valid_actions"], e["n_misses"], e["max_consecutive_misses"]) == (3, 3, 2)
+    assert e["had_miss"] and e["miss_recovered"] and e["next_step_recovered_misses"] == 2
+    assert e["terminated_reason"] == "completed" and sum(e["status_counts"].values()) == e["steps"] == 6
+    stuck = B.episode_summary(["ok", "no_code", "no_code"], completed=False, error=False)   # legacy labels
+    assert stuck["had_miss"] and not stuck["miss_recovered"] and stuck["terminated_reason"] == "max_turns"
+    cut = B.episode_summary(["ok"], completed=True, error=True)            # error wins over completed
+    assert cut["terminated_reason"] == "interrupted_error" and not cut["had_miss"]
+    none = B.episode_summary([], completed=False, error=True)
+    assert none["steps"] == 0 and none["max_consecutive_misses"] == 0
+    arm = B.arm_summary([e, stuck, cut, none], [True, False, False, False])
+    assert arm["episodes_assigned"] == 4 and arm["episodes_interrupted_error"] == 2
+    assert arm["episodes_completed"] + arm["episodes_max_turns"] + arm["episodes_interrupted_error"] == 4
+    assert (arm["episodes_with_miss"], arm["episodes_with_miss_recovered"], arm["episodes_with_miss_solved"]) == (2, 1, 1)
+    assert arm["total_steps"] == 10 and arm["total_misses"] == 5 and arm["mean_max_consecutive_misses"] == 1.0
+    assert sum(arm["status_counts"].values()) == arm["total_steps"]
+
+
 def test_no_silent_fallback():
     for bad in (lambda: B.get("aw-base-9"), lambda: B.get("aw-base-1+g2", 6000), lambda: B.get("aw-base-1", True),
                 lambda: B.get("aw-base-1"), lambda: B.get("aw-base-1", 0),
