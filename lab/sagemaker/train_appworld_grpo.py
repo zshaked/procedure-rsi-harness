@@ -43,6 +43,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -109,6 +110,8 @@ class GRPOConfig:
     pilot_mde: float = 0.08  # MDE threshold for T4 pilot stop/go gate
     n_bootstrap: int = 10000
     seed: int = 42
+    baseline_contract: str | None = None
+    baseline_obs_char_limit: int | None = None
 
 
 @dataclass
@@ -128,6 +131,7 @@ class RolloutTrajectory:
     completion_tokens: int = 0
     wall_time_s: float = 0.0
     error: str | None = None
+    action_statuses: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -997,6 +1001,92 @@ class CodeBundleGRPOEnv:
         return records
 
 
+def validate_baseline_contract(contract: Any) -> dict[str, Any]:
+    """Fail-closed validation of an opt-in AppWorld baseline contract (`baseline.py` protocol)."""
+    required_attrs = ("version_id", "system", "stop", "obs_char_limit")
+    required_callables = ("parse_action", "format_feedback", "clip", "identity")
+    for attr in required_attrs:
+        if not hasattr(contract, attr):
+            raise TypeError(f"Baseline contract missing required attribute {attr!r}")
+    for meth in required_callables:
+        if not callable(getattr(contract, meth, None)):
+            raise TypeError(f"Baseline contract missing required method {meth!r}")
+    cap = contract.obs_char_limit
+    if isinstance(cap, bool) or not isinstance(cap, int) or cap <= 0:
+        raise ValueError(f"Baseline contract obs_char_limit must be a positive int, got {cap!r}")
+    ident = contract.identity()
+    if not isinstance(ident, dict) or not ident.get("version_id") or not ident.get("hash"):
+        raise ValueError("Baseline contract identity() must return a dict with 'version_id' and 'hash'")
+    return dict(ident)
+
+
+def resolve_baseline_contract(
+    version_id: str | None,
+    obs_char_limit: int | None = None,
+    *,
+    contract_obj: Any | None = None,
+) -> Any | None:
+    """Resolve an opt-in baseline contract fail-closed (never silently falls back to legacy defaults)."""
+    if contract_obj is not None:
+        ident = validate_baseline_contract(contract_obj)
+        if version_id is not None and ident["version_id"] != version_id:
+            raise ValueError(
+                f"Contract version mismatch: requested {version_id!r}, got {ident['version_id']!r}"
+            )
+        if obs_char_limit is not None:
+            if isinstance(obs_char_limit, bool) or not isinstance(obs_char_limit, int) or obs_char_limit <= 0:
+                raise ValueError(f"obs_char_limit must be a positive int, got {obs_char_limit!r}")
+            if contract_obj.obs_char_limit != obs_char_limit:
+                raise ValueError(
+                    f"Contract obs_char_limit mismatch: requested {obs_char_limit}, got {contract_obj.obs_char_limit}"
+                )
+        return contract_obj
+    if version_id is None:
+        if obs_char_limit is not None:
+            raise ValueError("baseline_obs_char_limit requires an explicit baseline_contract version")
+        return None
+    if isinstance(obs_char_limit, bool):
+        raise ValueError("baseline_obs_char_limit must be an integer, not bool")
+    if str(APPWORLD_LAB_DIR) not in sys.path:
+        sys.path.insert(0, str(APPWORLD_LAB_DIR))
+    import baseline as AW_BASELINE  # type: ignore[import-not-found]
+
+    contract = AW_BASELINE.get(version_id, obs_char_limit)
+    validate_baseline_contract(contract)
+    return contract
+
+
+def sanitize_baseline_identity(
+    contract_identity: dict[str, Any],
+    *,
+    no_think: bool,
+    max_seq_length: int,
+    max_turns: int,
+) -> dict[str, Any]:
+    """Return a leak-scanner-safe effective baseline record for `r5_summary.json`."""
+    stop_list = list(contract_identity.get("stop") or [])
+    stop_sha = hashlib.sha256(json.dumps(stop_list).encode("utf-8")).hexdigest()[:16]
+    safe: dict[str, Any] = {
+        "version_id": contract_identity.get("version_id"),
+        "hash": contract_identity.get("hash"),
+        "format": contract_identity.get("format"),
+        "answer": contract_identity.get("answer"),
+        "parser": contract_identity.get("parser"),
+        "boundary_guard": contract_identity.get("boundary_guard"),
+        "feedback": contract_identity.get("feedback"),
+        "obs_char_limit": contract_identity.get("obs_char_limit"),
+        "stop_count": len(stop_list),
+        "stop_sha": stop_sha,
+        "system_sha": contract_identity.get("system_sha"),
+        "feedback_sha": contract_identity.get("feedback_sha"),
+        "parser_sha": contract_identity.get("parser_sha"),
+        "no_think": bool(no_think),
+        "max_seq_length": int(max_seq_length),
+        "max_turns": int(max_turns),
+    }
+    return safe
+
+
 class AppWorldGRPOEnv:
     """Real multi-turn AppWorld REPL environment using AppWorld train tests as verifiable reward."""
 
@@ -1006,10 +1096,21 @@ class AppWorldGRPOEnv:
         reward_mode: str = "binary",
         max_turns: int = 40,
         harness_dir: str | None = None,
+        baseline_contract: Any | None = None,
+        baseline_version: str | None = None,
+        baseline_obs_char_limit: int | None = None,
     ) -> None:
         self.reward_mode = reward_mode
         self.max_turns = max(1, int(max_turns))
         self.harness_dir = harness_dir
+        self.baseline_contract = resolve_baseline_contract(
+            baseline_version,
+            baseline_obs_char_limit,
+            contract_obj=baseline_contract,
+        )
+
+    def baseline_identity(self) -> dict[str, Any] | None:
+        return dict(self.baseline_contract.identity()) if self.baseline_contract is not None else None
 
     @staticmethod
     def _load_guidance(harness_dir: str | None) -> str:
@@ -1043,17 +1144,26 @@ class AppWorldGRPOEnv:
         """Execute one live multi-turn AppWorld episode and grade with AppWorld's unit tests."""
         from appworld import AppWorld  # type: ignore[import-not-found]
 
-        if str(APPWORLD_LAB_DIR) not in sys.path:
-            sys.path.insert(0, str(APPWORLD_LAB_DIR))
-        import agent as AW_AGENT  # type: ignore[import-not-found]
+        bc = self.baseline_contract
+        if bc is None:
+            if str(APPWORLD_LAB_DIR) not in sys.path:
+                sys.path.insert(0, str(APPWORLD_LAB_DIR))
+            import agent as AW_AGENT  # type: ignore[import-not-found]
+
+            base_system = AW_AGENT.SYSTEM
+            stop_seqs = list(_APPWORLD_STOP)
+        else:
+            base_system = str(bc.system)
+            stop_seqs = list(bc.stop)
 
         t0 = time.perf_counter()
         guide = self._load_guidance(harness_dir)
-        system = AW_AGENT.SYSTEM + (f"\n\n# Additional guidance\n{guide}" if guide else "")
+        system = base_system + (f"\n\n# Additional guidance\n{guide}" if guide else "")
         p_tok = 0
         c_tok = 0
         n_turns = 0
         err_msg: str | None = None
+        action_statuses: list[str] = []
 
         with AppWorld(
             task_id=task_id,
@@ -1081,20 +1191,28 @@ class AppWorldGRPOEnv:
                         temperature=temperature,
                         seed=seed + step,
                         max_tokens=max_tokens,
-                        stop=_APPWORLD_STOP,
+                        stop=stop_seqs,
                     )
                     txt = str(r["text"])
                     p_tok += int(r.get("prompt_tokens", 0))
                     c_tok += int(r.get("completion_tokens", 0))
-                    code = _extract_first_python_block(txt)
-                    obs = (
-                        world.execute(code)
-                        if code
-                        else "No ```python block found. Reply with exactly one python code block."
-                    )
-                    obs_s = str(obs)
-                    if len(obs_s) > 4000:
-                        obs_s = obs_s[:4000] + f"\n...[truncated {len(obs_s) - 4000} chars]"
+                    if bc is not None:
+                        act = bc.parse_action(txt)
+                        code = act.code
+                        action_statuses.append(str(act.status))
+                        raw_obs = world.execute(code) if code is not None else bc.format_feedback(act)
+                        obs_s = str(bc.clip(str(raw_obs)))
+                    else:
+                        code = _extract_first_python_block(txt)
+                        action_statuses.append("ok" if code else "no_code")
+                        obs = (
+                            world.execute(code)
+                            if code
+                            else "No ```python block found. Reply with exactly one python code block."
+                        )
+                        obs_s = str(obs)
+                        if len(obs_s) > 4000:
+                            obs_s = obs_s[:4000] + f"\n...[truncated {len(obs_s) - 4000} chars]"
                     messages.append({"role": "assistant", "content": txt})
                     messages.append({"role": "user", "content": f"Output:\n```\n{obs_s}\n```"})
                     if world.task_completed():
@@ -1130,6 +1248,7 @@ class AppWorldGRPOEnv:
             completion_tokens=c_tok,
             wall_time_s=round(time.perf_counter() - t0, 3),
             error=err_msg,
+            action_statuses=action_statuses,
         )
 
     def rollout_group(
@@ -1625,6 +1744,8 @@ def run_grpo_t4_pipeline(
             reward_mode=cfg.reward_mode,
             max_turns=cfg.max_turns,
             harness_dir=harness_dir,
+            baseline_version=cfg.baseline_contract,
+            baseline_obs_char_limit=cfg.baseline_obs_char_limit,
         )
         effective_eval_tasks = cfg.max_eval_tasks if cfg.max_eval_tasks > 0 else 30
         if is_dry:
@@ -1886,6 +2007,18 @@ def run_grpo_t4_pipeline(
             "test_split": cfg.test_split,
             "eval_split": cfg.eval_split if cfg.env == "appworld" else cfg.test_split,
             "eval_seeds": list(cfg.eval_seeds),
+            **(
+                {
+                    "effective_baseline": sanitize_baseline_identity(
+                        env.baseline_identity(),
+                        no_think=no_think,
+                        max_seq_length=cfg.max_seq_length,
+                        max_turns=cfg.max_turns,
+                    )
+                }
+                if cfg.env == "appworld" and env.baseline_identity() is not None
+                else {}
+            ),
         },
         "training_telemetry": {
             "total_rollouts": total_rollouts,
@@ -2050,6 +2183,17 @@ def main() -> int:
     ap.add_argument("--pilot-mde", type=float, default=0.08)
     ap.add_argument("--n-bootstrap", type=int, default=10000)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument(
+        "--baseline-contract",
+        default=None,
+        help="Opt-in versioned AppWorld baseline contract id from baseline.py (default: None = legacy R5).",
+    )
+    ap.add_argument(
+        "--baseline-obs-char-limit",
+        type=int,
+        default=None,
+        help="Explicit observation char cap required by non-legacy baseline contracts (e.g. 6000).",
+    )
     ap.add_argument("--no-think", action="store_true", default=os.environ.get("POD_NO_THINK", "1") != "0")
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args()
@@ -2090,6 +2234,8 @@ def main() -> int:
         pilot_mde=a.pilot_mde,
         n_bootstrap=a.n_bootstrap,
         seed=a.seed,
+        baseline_contract=a.baseline_contract,
+        baseline_obs_char_limit=a.baseline_obs_char_limit,
     )
     summary = run_grpo_t4_pipeline(
         cfg=cfg,

@@ -407,6 +407,148 @@ def test_effective_system_prompt_parity_and_encoder_identity() -> None:
         assert tr_cb.messages[0]["content"] == sent_cb[0][0]["content"]
 
 
+def test_opt_in_baseline_contract_consumer_and_forced_miss_retry() -> None:
+    # 1. Fail-closed validation: obs_char_limit without contract, bool cap, malformed contract, missing module.
+    for bad_call in (
+        lambda: GRPO.resolve_baseline_contract(None, 6000),
+        lambda: GRPO.AppWorldGRPOEnv(baseline_obs_char_limit=6000),
+        lambda: GRPO.resolve_baseline_contract("aw-base-1+g1", True),
+        lambda: GRPO.validate_baseline_contract(SimpleNamespace(version_id="bad")),
+    ):
+        try:
+            bad_call()
+            raise AssertionError("Expected ValueError/TypeError on invalid contract args")
+        except (ValueError, TypeError):
+            pass
+
+    # Duck-typed opt-in contract mirroring Claude's 1aff19d baseline.py protocol (no cross-branch dependency).
+    import re as _re
+
+    _py_block = _re.compile(r"```(?:python|py)\s*\n(.*?)```", _re.S)
+    _py_open = _re.compile(r"```(?:python|py)\s*\n")
+
+    class _StubContract:
+        version_id = "aw-base-1+g1"
+        system = "CONTRACT_SYSTEM_V1"
+        stop = ("```output", "Output:\n```")
+        obs_char_limit = 6000
+
+        def parse_action(self, reply: str) -> SimpleNamespace:
+            m = _py_block.search(reply or "")
+            if m:
+                body = m.group(1)
+                if not body.strip():
+                    return SimpleNamespace(code=None, status="empty_block")
+                rest = reply[m.end() :].split("\n", 1)[0]
+                if bool(_re.fullmatch(r"[\w+-]+\s*", rest)) or (body != "" and not body.endswith("\n")):
+                    return SimpleNamespace(code=None, status="ambiguous_boundary")
+                extra = len(_py_block.findall(reply)) > 1
+                return SimpleNamespace(code=body, status="ok_extra_blocks" if extra else "ok")
+            if _py_open.search(reply or ""):
+                return SimpleNamespace(code=None, status="unclosed_block")
+            return SimpleNamespace(code=None, status="unlabelled_fence" if "```" in (reply or "") else "no_fence")
+
+        def format_feedback(self, action: SimpleNamespace) -> str:
+            assert action.code is None
+            return f"CONTRACT_FEEDBACK:{action.status}"
+
+        def clip(self, obs: str) -> str:
+            n = self.obs_char_limit
+            return obs if len(obs) <= n else obs[:n] + f"\n...[truncated {len(obs) - n} chars]"
+
+        def identity(self) -> dict[str, object]:
+            return {
+                "version_id": self.version_id,
+                "format": "v1",
+                "answer": "v1",
+                "parser": "first_closed_python_block/v1/g1",
+                "boundary_guard": "g1",
+                "feedback": "feedback/v1",
+                "obs_char_limit": self.obs_char_limit,
+                "stop": list(self.stop),
+                "system_sha": "aaaabbbbccccdddd",
+                "feedback_sha": "1111222233334444",
+                "parser_sha": "5555666677778888",
+                "hash": "9999aaaabbbbcccc",
+            }
+
+    contract = _StubContract()
+    safe_ident = GRPO.sanitize_baseline_identity(
+        contract.identity(), no_think=True, max_seq_length=4096, max_turns=40
+    )
+    assert safe_ident["version_id"] == "aw-base-1+g1"
+    assert safe_ident["obs_char_limit"] == 6000
+    assert safe_ident["stop_count"] == 2
+    assert SUM.scan_summary_for_leaks({"effective_baseline": safe_ident}) == []
+
+    # 2. Multi-turn forced miss (unlabelled_fence -> ambiguous_boundary -> valid retry with 6,500-char obs -> ok_extra_blocks).
+    scripted_replies = [
+        "```\nprint('miss')\n```",  # Turn 1: unlabelled_fence (must NOT execute)
+        "```python\nx = 1\n```python\ny = 2\n```",  # Turn 2: ambiguous_boundary under +g1 (must NOT execute)
+        "```python\nres = 'ok_retry'\n```",  # Turn 3: valid retry -> returns 6,500 chars -> clipped at 6,000
+        "```python\ndone = 1\n```\n```python\nextra = 2\n```",  # Turn 4: ok_extra_blocks -> completes
+    ]
+
+    class _StubAppWorld:
+        executed: list[str] = []
+
+        def __init__(self, **kw: object) -> None:
+            self.task = SimpleNamespace(
+                instruction="synthetic",
+                supervisor=SimpleNamespace(first_name="a", last_name="b", email="e", phone_number="p"),
+            )
+            self.exec_calls: list[str] = []
+
+        def __enter__(self) -> "_StubAppWorld":
+            return self
+
+        def __exit__(self, *args: object) -> bool:
+            return False
+
+        def execute(self, code: str) -> str:
+            self.exec_calls.append(code)
+            _StubAppWorld.executed.append(code)
+            return "Z" * 6500 if len(self.exec_calls) == 1 else "completed"
+
+        def task_completed(self) -> bool:
+            return len(self.exec_calls) >= 2
+
+        def evaluate(self) -> SimpleNamespace:
+            return SimpleNamespace(pass_count=1, total_count=1, success=True)
+
+    for no_think in (False, True):
+        _StubAppWorld.executed = []
+        client = GRPO.VLLMRolloutClient(default_model="stub", no_think=no_think)
+        sent: list[list[dict[str, str]]] = []
+        stops_seen: list[list[str] | None] = []
+
+        def _intercept(path: str, payload: dict[str, object]) -> dict[str, object]:
+            assert path == "/v1/chat/completions"
+            idx = len(sent)
+            sent.append([dict(m) for m in payload["messages"]])  # type: ignore[index]
+            stops_seen.append(payload.get("stop"))  # type: ignore[arg-type]
+            return {"model": "stub", "choices": [{"message": {"content": scripted_replies[idx]}}]}
+
+        client._post_json = _intercept  # type: ignore[method-assign]
+        env = GRPO.AppWorldGRPOEnv(max_turns=6, baseline_contract=contract)
+        with patch.dict(sys.modules, {"appworld": SimpleNamespace(AppWorld=_StubAppWorld)}):
+            traj = env.run_episode("stub_task", client=client, model="stub", seed=13, temperature=0.0, max_tokens=64)
+
+        assert len(sent) == 4 and len(traj.messages) == 10
+        assert all(s == ["```output", "Output:\n```"] for s in stops_seen)
+        # Forced misses on turns 1 & 2 never executed code; only turns 3 & 4 executed.
+        assert _StubAppWorld.executed == ["res = 'ok_retry'\n", "done = 1\n"]
+        assert traj.action_statuses == ["unlabelled_fence", "ambiguous_boundary", "ok", "ok_extra_blocks"]
+        # Exact feedback messages and 6,000-char cap (500 truncated, NOT 2,500!).
+        assert traj.messages[3]["content"] == "Output:\n```\nCONTRACT_FEEDBACK:unlabelled_fence\n```"
+        assert traj.messages[5]["content"] == "Output:\n```\nCONTRACT_FEEDBACK:ambiguous_boundary\n```"
+        assert "truncated 500 chars" in traj.messages[7]["content"]
+        # Full outgoing-vs-stored parity across all 4 turns (including forced miss + retry).
+        for payload_msgs in sent:
+            assert traj.messages[: len(payload_msgs)] == payload_msgs
+        assert traj.messages[0]["content"] == ("CONTRACT_SYSTEM_V1\n/no_think" if no_think else "CONTRACT_SYSTEM_V1")
+
+
 def test_run_rsi_pod_split_gpu_and_r5_wired() -> None:
     launcher = GPU_RSI_DIR / "run_rsi_pod.sh"
     subprocess.run(["bash", "-n", str(launcher)], check=True)
@@ -431,6 +573,7 @@ def main() -> int:
     test_loopback_only_rollout_client_guard()
     test_cli_smoke_test_and_summarize_r5_leak_guard()
     test_effective_system_prompt_parity_and_encoder_identity()
+    test_opt_in_baseline_contract_consumer_and_forced_miss_retry()
     test_run_rsi_pod_split_gpu_and_r5_wired()
     print("ALL_T4_GRPO_TESTS_PASSED")
     return 0
