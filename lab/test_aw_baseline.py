@@ -109,8 +109,38 @@ def test_identity_is_deterministic_and_separates_every_setting():
             assert key in i, key
 
 
+def test_boundary_guard_is_separate_and_versioned():
+    second_opener = f"{F}python\nprint(1)\n{F}python\nprint(2)\n{F}"      # opener read as the closer
+    inline = f'{F}python\nprint("{F}")\nprint(2)\n{F}'                     # fence inside a line of code
+    trailing = f"{F}python\nprint(1)\n{F}Now I will wait for the result."
+    clean_two = REPLIES["ok_extra_blocks"]
+    for base, cap in (("aw-base-0", None), ("aw-base-1f", 6000), ("aw-base-1a", 6000), ("aw-base-1", 6000)):
+        plain, g = B.get(base, cap), B.get(base + "+g1", cap)
+        assert plain.system == g.system and plain.identity()["hash"] != g.identity()["hash"]
+        assert g.identity()["boundary_guard"] == "g1" and plain.identity()["boundary_guard"] == "g0"
+        assert g.identity()["parser_sha"] != plain.identity()["parser_sha"]
+        assert g.parse_action(trailing) == plain.parse_action(trailing)   # prose after the closer is fine
+        for reply in (second_opener, inline):
+            assert plain.parse_action(reply).code is not None          # without the guard: as archived
+            a = g.parse_action(reply)
+            assert a.code is None and a.status == "ambiguous_boundary"
+            assert g.format_feedback(a)
+        for name in ("ok", "ok_py", "ok_extra_blocks"):                    # clean replies are untouched
+            assert g.parse_action(REPLIES[name]) == plain.parse_action(REPLIES[name]), name
+        assert g.parse_action(clean_two).status == "ok_extra_blocks"
+    assert "unclear" in B.get("aw-base-1+g1", 6000).format_feedback(B.Action(None, "ambiguous_boundary"))
+
+
+def test_contract_refuses_instruction_override():
+    src = agent_source()
+    guard = src.index("if bc and (instruction_override or check_code):")
+    assert guard < src.index("with AppWorld("), "override must be refused before the world is entered"
+    assert "raise ValueError" in src[guard: guard + 400]
+
+
 def test_no_silent_fallback():
-    for bad in (lambda: B.get("aw-base-9"), lambda: B.get("aw-base-1"), lambda: B.get("aw-base-1", 0),
+    for bad in (lambda: B.get("aw-base-9"), lambda: B.get("aw-base-1+g2", 6000), lambda: B.get("aw-base-1", True),
+                lambda: B.get("aw-base-1"), lambda: B.get("aw-base-1", 0),
                 lambda: B.get("aw-base-0", 4000)):
         try:
             bad()

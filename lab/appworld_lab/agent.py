@@ -85,6 +85,9 @@ def run_task(task_id: str, *, tag: str, harness: str | None, max_steps: int = 40
     bc = baseline.get(contract, obs_char_limit) if contract else None
     if obs_char_limit is not None and not bc:
         raise ValueError("obs_char_limit needs a named contract")
+    if bc and (instruction_override or check_code):
+        # the override changes only the prompt text: the supervisor and the grader stay on the stored task
+        raise ValueError("a baseline contract cannot be combined with instruction_override or check_code")
     hv = harness_version(harness)
     # unique per execution: repeats of the same (tag, task, seed, harness) never share an output
     # folder or an AppWorld experiment (concurrent copies once overwrote each other's files)

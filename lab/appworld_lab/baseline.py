@@ -14,6 +14,12 @@ weight-training path can use the same one instead of keeping copies that drift.
 The two switches are independent on purpose: they fix different failures and must be measured
 apart. Versions other than aw-base-0 need the observation cap stated by the caller.
 
+Any version can carry the boundary guard by adding "+g1" to its id (aw-base-0+g1, aw-base-1+g1):
+the first block is refused when the fence that ends it is followed by a bare label (a second
+```python opener read as the first block's end) or sits inside a line of code.
+The guard is for new runs and should be the same in every arm of a comparison; plain aw-base-0
+stays the archived reference.
+
 Rules the candidate parser keeps:
 - It runs only an explicit, closed ```python block. It never runs an inferred fragment
   (an unlabelled fence, an unclosed block, bare code in prose).
@@ -74,7 +80,9 @@ _FEEDBACK_V1 = {
                       "been cut off. Send one shorter, complete block." + _RULE,
     "empty_block": "Nothing was run: your ```python block was empty." + _RULE,
 }
-MISS = tuple(_FEEDBACK_V1)
+_FEEDBACK_G1 = ("Nothing was run: the end of your ```python block was unclear. Close it with a line that is "
+                "exactly ``` before starting anything else." + _RULE)
+MISS = tuple(_FEEDBACK_V1) + ("ambiguous_boundary",)
 
 
 @dataclass(frozen=True)
@@ -90,6 +98,7 @@ class Contract:
     answer: str           # key into _ANSWER
     obs_char_limit: int
     stop: tuple = _STOP
+    guard: str = "g0"     # "g1": refuse a block whose end fence is labelled or inside a code line
 
     @property
     def system(self) -> str:
@@ -101,6 +110,8 @@ class Contract:
             # aw-base-0 skipped only a block with nothing at all in it (`if code`)
             if not (m.group(1) if self.format == "v0" else m.group(1).strip()):
                 return Action(None, "empty_block")
+            if self.guard == "g1" and ambiguous_boundary(reply, m):
+                return Action(None, "ambiguous_boundary")
             extra = len(_PY_BLOCK.findall(reply)) > 1
             return Action(m.group(1), "ok_extra_blocks" if extra else "ok")
         if not (reply or "").strip():
@@ -112,7 +123,9 @@ class Contract:
     def format_feedback(self, action: Action) -> str:
         if action.code is not None:
             raise ValueError("feedback is only for replies with no action")
-        return _FEEDBACK_V0 if self.format == "v0" else _FEEDBACK_V1[action.status]
+        if self.format == "v0":
+            return _FEEDBACK_V0
+        return _FEEDBACK_G1 if action.status == "ambiguous_boundary" else _FEEDBACK_V1[action.status]
 
     def clip(self, obs: str) -> str:
         n = self.obs_char_limit
@@ -121,14 +134,25 @@ class Contract:
     def identity(self) -> dict:
         """Everything that defines the contract, plus a hash over it. Goes in the run record."""
         fb = {"v0": _FEEDBACK_V0}.get(self.format) or json.dumps(_FEEDBACK_V1, sort_keys=True)
+        if self.format != "v0" and self.guard == "g1":
+            fb += _FEEDBACK_G1
         d = {"version_id": self.version_id, "format": self.format, "answer": self.answer,
-             "parser": f"first_closed_python_block/{self.format}", "feedback": f"feedback/{self.format}",
+             "parser": f"first_closed_python_block/{self.format}/{self.guard}", "boundary_guard": self.guard,
+             "feedback": f"feedback/{self.format}",
              "obs_char_limit": self.obs_char_limit, "stop": list(self.stop),
              "system_sha": hashlib.sha256(self.system.encode()).hexdigest()[:16],
              "feedback_sha": hashlib.sha256(fb.encode()).hexdigest()[:16],
-             "parser_sha": hashlib.sha256((_PY_BLOCK.pattern + _PY_OPEN.pattern).encode()).hexdigest()[:16]}
+             "parser_sha": hashlib.sha256((_PY_BLOCK.pattern + _PY_OPEN.pattern + self.guard).encode()).hexdigest()[:16]}
         d["hash"] = hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()[:16]
         return d
+
+
+def ambiguous_boundary(reply: str, m: re.Match) -> bool:
+    """True when the fence that ends the first block may not be a closing fence: the rest of its
+    line is a bare label (```python, so it is really the next block's opener) or it sits inside
+    a line of code. Prose after a closing fence on the same line is not ambiguous and is allowed."""
+    body, rest = m.group(1), reply[m.end():].split("\n", 1)[0]
+    return bool(re.fullmatch(r"[\w+-]+\s*", rest)) or (body != "" and not body.endswith("\n"))
 
 
 _VERSIONS = {"aw-base-0": ("v0", "v0"), "aw-base-1f": ("v1", "v0"),
@@ -138,13 +162,16 @@ LEGACY, LEGACY_OBS_LIMIT = "aw-base-0", 6000
 
 def get(version_id: str, obs_char_limit: int | None = None) -> Contract:
     """Look up a contract. Unknown ids raise: there is no silent fall-back to an older version."""
-    if version_id not in _VERSIONS:
-        raise KeyError(f"unknown baseline contract {version_id!r}; known: {sorted(_VERSIONS)}")
-    fmt, ans = _VERSIONS[version_id]
-    if version_id == LEGACY:
+    base, _, guard = version_id.partition("+")
+    if base not in _VERSIONS or guard not in ("", "g1"):
+        raise KeyError(f"unknown baseline contract {version_id!r}; known: {sorted(_VERSIONS)}, each with or without +g1")
+    fmt, ans = _VERSIONS[base]
+    if isinstance(obs_char_limit, bool):
+        raise ValueError("obs_char_limit must be a number of characters")
+    if base == LEGACY:
         if obs_char_limit not in (None, LEGACY_OBS_LIMIT):
             raise ValueError(f"{LEGACY} is the archived baseline; its cap is {LEGACY_OBS_LIMIT}")
         obs_char_limit = LEGACY_OBS_LIMIT
     elif not isinstance(obs_char_limit, int) or obs_char_limit <= 0:
         raise ValueError(f"{version_id} needs an explicit obs_char_limit")
-    return Contract(version_id, fmt, ans, obs_char_limit)
+    return Contract(version_id, fmt, ans, obs_char_limit, guard=guard or "g0")

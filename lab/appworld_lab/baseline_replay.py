@@ -26,6 +26,8 @@ def main():
     rows = [json.loads(l) for l in open(RUNS) if l.strip()]
     rows = [r for r in rows if TAG.fullmatch(r.get("tag", "")) and r["completed"]]
     old, new = baseline.get("aw-base-0"), baseline.get("aw-base-1", 6000)
+    amb = collections.Counter()
+    amb_runs = set()
     n = same0 = wider = 0
     status, changed = collections.Counter(), collections.Counter()
     clip = {4000: 0, 6000: 0}
@@ -37,6 +39,12 @@ def main():
             same0 += a0.code == (s["code"] if s["code"] else None)
             wider += a1.code is not None and a1.code != a0.code
             status[a1.status] += 1
+            m = baseline._PY_BLOCK.search(s["reply"])
+            if m and m.group(1) and baseline.ambiguous_boundary(s["reply"], m):
+                rest = s["reply"][m.end():].split("\n", 1)[0].strip()
+                amb["python opener read as closer" if rest in ("python", "py") else
+                    "other label on the end fence" if rest else "fence inside a code line"] += 1
+                amb_runs.add(r["trajectory"])
             if (a0.code is None) != (a1.code is None):
                 changed[a1.status] += 1
             m = re.search(r"\[truncated (\d+) chars\]\n```$|\[truncated (\d+) chars\]$", s["output"])
@@ -51,6 +59,7 @@ def main():
     print(f"replies where run/not-run differs from archive: {sum(changed.values())} {dict(changed)}")
     for k, v in sorted(status.items(), key=lambda x: -x[1]):
         print(f"  {k:18s} {v}")
+    print(f"guard g1 would refuse {sum(amb.values())} archived actions in {len(amb_runs)} runs: {dict(amb)}")
     for k, v in clip.items():
         print(f"runs with an observation over {k} chars: {v}/{len(rows)}")
 
