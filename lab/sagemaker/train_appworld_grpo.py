@@ -637,6 +637,28 @@ class RolloutIdentityError(RuntimeError):
     """Invalid transport conditions must abort before episode scoring."""
 
 
+def apply_effective_system_directive(
+    messages: list[dict[str, str]],
+    *,
+    no_think: bool,
+) -> list[dict[str, str]]:
+    """Construct the effective message history sent to vLLM and stored for GRPO training.
+
+    When `no_think=True`, ensures `/no_think` is attached once to the leading system message
+    so outgoing rollout requests and retained training trajectories share identical system text.
+    """
+    effective = [dict(m) for m in messages]
+    if not no_think:
+        return effective
+    if effective and effective[0].get("role") == "system":
+        content = str(effective[0].get("content") or "")
+        if "/no_think" not in content:
+            effective[0]["content"] = f"{content}\n/no_think" if content else "/no_think"
+    else:
+        effective.insert(0, {"role": "system", "content": "/no_think"})
+    return effective
+
+
 class VLLMRolloutClient:
     """Loopback-only OpenAI-compatible vLLM client with dynamic LoRA adapter loading."""
 
@@ -697,13 +719,7 @@ class VLLMRolloutClient:
         stop: list[str] | None = None,
     ) -> dict[str, Any]:
         use_model = model or self.default_model
-        send_msgs = [dict(m) for m in messages]
-        if self.no_think:
-            if send_msgs and send_msgs[0].get("role") == "system":
-                if "/no_think" not in send_msgs[0]["content"]:
-                    send_msgs[0]["content"] = send_msgs[0]["content"] + "\n/no_think"
-            else:
-                send_msgs.insert(0, {"role": "system", "content": "/no_think"})
+        send_msgs = apply_effective_system_directive(messages, no_think=self.no_think)
 
         payload: dict[str, Any] = {
             "model": use_model,
@@ -817,10 +833,13 @@ class CodeBundleGRPOEnv:
         for g_idx in range(group_size):
             seed = base_seed + g_idx * 31
             t0 = time.perf_counter()
-            messages: list[dict[str, str]] = [
-                {"role": "system", "content": sys_prompt},
-                {"role": "user", "content": user_prompt},
-            ]
+            messages = apply_effective_system_directive(
+                [
+                    {"role": "system", "content": sys_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                no_think=bool(getattr(client, "no_think", False)),
+            )
             p_tok = 0
             c_tok = 0
             last_code = ""
@@ -1046,10 +1065,13 @@ class AppWorldGRPOEnv:
                 f"Supervisor: {sup.first_name} {sup.last_name} ({sup.email}, {sup.phone_number})\n"
                 f"Task: {world.task.instruction}"
             )
-            messages: list[dict[str, str]] = [
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ]
+            messages = apply_effective_system_directive(
+                [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+                no_think=bool(getattr(client, "no_think", False)),
+            )
             try:
                 for step in range(1, self.max_turns + 1):
                     n_turns = step

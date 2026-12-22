@@ -23,6 +23,8 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 SAGEMAKER_DIR = Path(__file__).resolve().parent
 LAB_DIR = SAGEMAKER_DIR.parent
@@ -238,6 +240,173 @@ def test_cli_smoke_test_and_summarize_r5_leak_guard() -> None:
             assert "interaction_2x2" in unified["R5_t4_verifiable_grpo"]["eval_2x2"]
 
 
+def test_effective_system_prompt_parity_and_encoder_identity() -> None:
+    # 1. Helper unit checks: flag off, flag on, already present, empty system, missing system.
+    base_msgs = [{"role": "system", "content": "Base sys."}, {"role": "user", "content": "Hi"}]
+    off = GRPO.apply_effective_system_directive(base_msgs, no_think=False)
+    assert off == base_msgs and off is not base_msgs and off[0] is not base_msgs[0]
+
+    on = GRPO.apply_effective_system_directive(base_msgs, no_think=True)
+    assert on[0]["content"] == "Base sys.\n/no_think"
+    assert GRPO.apply_effective_system_directive(on, no_think=True) == on  # idempotent
+
+    already = [{"role": "system", "content": "Base sys.\n/no_think"}, {"role": "user", "content": "Hi"}]
+    already_on = GRPO.apply_effective_system_directive(already, no_think=True)
+    assert already_on[0]["content"].count("/no_think") == 1
+    assert GRPO.apply_effective_system_directive(already, no_think=False)[0]["content"].count("/no_think") == 1
+
+    empty_sys = GRPO.apply_effective_system_directive([{"role": "system", "content": ""}], no_think=True)
+    assert empty_sys == [{"role": "system", "content": "/no_think"}]
+
+    no_sys = GRPO.apply_effective_system_directive([{"role": "user", "content": "Hi"}], no_think=True)
+    assert no_sys[0] == {"role": "system", "content": "/no_think"}
+    assert GRPO.apply_effective_system_directive(no_sys, no_think=True) == no_sys
+
+    # Deterministic byte-level stub tokenizers for both chat_template and fallback paths.
+    class _ChatTemplateTokenizer:
+        chat_template = "stub"
+
+        def __init__(self) -> None:
+            self.seen_histories: list[list[dict[str, str]]] = []
+
+        def apply_chat_template(
+            self,
+            sub: list[dict[str, str]],
+            *,
+            tokenize: bool = True,
+            add_generation_prompt: bool = False,
+        ) -> list[int]:
+            assert tokenize is True and add_generation_prompt is False
+            self.seen_histories.append([dict(m) for m in sub])
+            rendered = "".join(f"<{m['role']}>{m['content']}</{m['role']}>" for m in sub)
+            return list(rendered.encode("utf-8"))
+
+    class _FallbackTokenizer:
+        def encode(self, text: str, add_special_tokens: bool = False) -> list[int]:
+            assert add_special_tokens is False
+            return list(text.encode("utf-8"))
+
+    # 2. Multi-turn AppWorldGRPOEnv parity (3 turns) + training encoder identity.
+    class _StubAppWorld:
+        def __init__(self, **kw: object) -> None:
+            self.task = SimpleNamespace(
+                instruction="synthetic",
+                supervisor=SimpleNamespace(first_name="a", last_name="b", email="e", phone_number="p"),
+            )
+            self.n = 0
+
+        def __enter__(self) -> "_StubAppWorld":
+            return self
+
+        def __exit__(self, *args: object) -> bool:
+            return False
+
+        def execute(self, _code: str) -> str:
+            self.n += 1
+            return f"obs_{self.n}"
+
+        def task_completed(self) -> bool:
+            return self.n >= 3
+
+        def evaluate(self) -> SimpleNamespace:
+            return SimpleNamespace(pass_count=1, total_count=1, success=True)
+
+    for no_think, sys_text, exp_count in (
+        (False, "Base system.", 0),
+        (True, "Base system.", 1),
+        (True, "Base system.\n/no_think", 1),
+        (False, "Base system.\n/no_think", 1),
+    ):
+        client = GRPO.VLLMRolloutClient(default_model="stub", no_think=no_think)
+        sent: list[list[dict[str, str]]] = []
+
+        def _intercept(path: str, payload: dict[str, object]) -> dict[str, object]:
+            assert path == "/v1/chat/completions"
+            msgs_sent = [dict(m) for m in payload["messages"]]  # type: ignore[index]
+            sent.append(msgs_sent)
+            turn_i = len(sent)
+            return {
+                "model": "stub",
+                "choices": [{"message": {"content": f"```python\nx = {turn_i}\n```"}}],
+            }
+
+        client._post_json = _intercept  # type: ignore[method-assign]
+        env = GRPO.AppWorldGRPOEnv(max_turns=5)
+        with patch.dict(
+            sys.modules,
+            {"agent": SimpleNamespace(SYSTEM=sys_text), "appworld": SimpleNamespace(AppWorld=_StubAppWorld)},
+        ):
+            traj = env.run_episode(
+                "stub_task",
+                client=client,
+                model="stub",
+                seed=7,
+                temperature=0.0,
+                max_tokens=32,
+            )
+
+        assert len(sent) == 3 and len(traj.messages) == 8
+        for payload_msgs in sent:
+            assert traj.messages[: len(payload_msgs)] == payload_msgs
+            assert payload_msgs[0]["content"].count("/no_think") == exp_count
+        assert traj.messages[0]["content"] == sent[0][0]["content"]
+        assert traj.messages[0]["content"].count("/no_think") == exp_count
+
+        # Verify LoRAGRPOTrainer._encode_messages_with_assistant_mask receives identical prompt.
+        for use_template in (True, False):
+            trainer = object.__new__(GRPO.LoRAGRPOTrainer)
+            trainer.cfg = GRPO.GRPOConfig(max_seq_length=4096)
+            tok = _ChatTemplateTokenizer() if use_template else _FallbackTokenizer()
+            trainer.tokenizer = tok
+            ids, mask = trainer._encode_messages_with_assistant_mask(traj.messages)
+            assert len(ids) == len(mask) and sum(mask) > 0
+            decoded_full = bytes(ids).decode("utf-8")
+            decoded_asst = bytes(b for b, m in zip(ids, mask) if m == 1).decode("utf-8")
+            decoded_ctx = bytes(b for b, m in zip(ids, mask) if m == 0).decode("utf-8")
+            assert sent[0][0]["content"] in decoded_ctx
+            assert decoded_ctx.count("/no_think") == exp_count
+            assert "/no_think" not in decoded_asst
+            for t_idx in (1, 2, 3):
+                assert f"x = {t_idx}" in decoded_asst
+            if use_template:
+                assert tok.seen_histories[-1] == traj.messages
+                for payload_msgs in sent:
+                    assert tok.seen_histories[len(payload_msgs) - 1] == payload_msgs
+            assert decoded_full  # non-empty
+
+    # 3. Multi-turn CodeBundleGRPOEnv parity (2 turns) for both flag settings.
+    code_env = GRPO.CodeBundleGRPOEnv(max_turns=2)
+    sample_task = code_env.TB.TRAIN_30[0]
+    for no_think, exp_count in ((False, 0), (True, 1)):
+        client = GRPO.VLLMRolloutClient(default_model="stub", no_think=no_think)
+        sent_cb: list[list[dict[str, str]]] = []
+
+        def _intercept_cb(path: str, payload: dict[str, object]) -> dict[str, object]:
+            assert path == "/v1/chat/completions"
+            sent_cb.append([dict(m) for m in payload["messages"]])  # type: ignore[index]
+            return {
+                "model": "stub",
+                "choices": [{"message": {"content": "```python\ndef broken():\n    return None\n```"}}],
+            }
+
+        client._post_json = _intercept_cb  # type: ignore[method-assign]
+        trajs = code_env.rollout_group(
+            sample_task,
+            client=client,
+            model="stub",
+            group_size=1,
+            temperature=0.0,
+            max_tokens=32,
+            base_seed=11,
+        )
+        assert len(trajs) == 1 and len(sent_cb) == 2
+        tr_cb = trajs[0]
+        for payload_msgs in sent_cb:
+            assert tr_cb.messages[: len(payload_msgs)] == payload_msgs
+            assert payload_msgs[0]["content"].count("/no_think") == exp_count
+        assert tr_cb.messages[0]["content"] == sent_cb[0][0]["content"]
+
+
 def test_run_rsi_pod_split_gpu_and_r5_wired() -> None:
     launcher = GPU_RSI_DIR / "run_rsi_pod.sh"
     subprocess.run(["bash", "-n", str(launcher)], check=True)
@@ -261,6 +430,7 @@ def main() -> int:
     test_2x2_evaluation_matrix_regimes_and_mcnemar()
     test_loopback_only_rollout_client_guard()
     test_cli_smoke_test_and_summarize_r5_leak_guard()
+    test_effective_system_prompt_parity_and_encoder_identity()
     test_run_rsi_pod_split_gpu_and_r5_wired()
     print("ALL_T4_GRPO_TESTS_PASSED")
     return 0
