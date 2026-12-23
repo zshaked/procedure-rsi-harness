@@ -47,6 +47,8 @@ class Tau2Env:
             self._meta = json.loads(out.strip().splitlines()[-1])
         return self._meta
 
+    benchmark = f"tau2-{DOMAIN}"  # the value run records carry; the log is shared across domains
+
     def tasks(self, split: str) -> list[str]:
         m = self._load_meta()
         return sorted(m["splits"]["train" if split == "train" else "test"])

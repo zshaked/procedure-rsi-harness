@@ -28,7 +28,9 @@ def stat(v, resid):
 
 
 def spread(tag: str, perms: int = 5000, seed: int = 0) -> dict:
-    runs = [r for r in worldmodel.load_runs() if str(r.get("tag", "")).startswith(f"{tag}_v")]
+    # a variance diagnostic over one tag's runs: fits nothing, selects nothing, so no split filter
+    runs = [r for r in worldmodel.load_runs(allowed_tasks=worldmodel.ALL_SPLITS)
+            if str(r.get("tag", "")).startswith(f"{tag}_v")]
     if len({r["tag"] for r in runs}) < 2:
         return {"error": "fewer than 2 variants with runs", "n_runs": len(runs)}
     task = np.array([r["task"] for r in runs])

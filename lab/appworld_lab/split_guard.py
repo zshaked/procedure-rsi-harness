@@ -13,6 +13,8 @@ from __future__ import annotations
 
 def train_only(runs, train_ids, *, exclude=(), allow_synthetic: bool = False):
     """Rows whose task is in train_ids and not in exclude. Returns (kept rows, counts)."""
+    if isinstance(train_ids, str) or train_ids is None:
+        raise ValueError("train_only needs a collection of task ids")
     train, exclude = set(train_ids), set(exclude)
     if not train:
         raise ValueError("train_only needs the list of train task ids; refusing to pass rows through unfiltered")

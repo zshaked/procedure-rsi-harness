@@ -100,7 +100,9 @@ REWARDS = ["pass", "partial", "critic", "checklist", "ensemble"]
 
 def compare(max_runs: int = 300, seed: int = 0, runs: list | None = None) -> dict:
     import worldmodel
-    runs = [r for r in (runs or worldmodel.load_runs()) if not r.get("synthetic") and r.get("trajectory")]
+    if runs is None:  # an explicitly empty list stays empty: it must not fall back to the log
+        runs = worldmodel.load_runs(allowed_tasks=aw.task_ids("train"))
+    runs = [r for r in runs if not r.get("synthetic") and r.get("trajectory")]
     by_h, seen = {}, set()
     for r in runs:  # one run per (harness, task, seed): the same plain run is logged under many tags
         k = (r["harness"], r["task"], r["seed"])

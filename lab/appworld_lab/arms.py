@@ -44,8 +44,16 @@ import aw  # noqa: E402
 # ----------------------------------------------------------------------------- environments
 
 
+def logged_train_runs(env, report: dict | None = None) -> list[dict]:
+    """Logged runs of this environment's own benchmark, train-split tasks only."""
+    import worldmodel
+    return worldmodel.load_runs(aw.agent.RUNS / env.name / "runs.jsonl", allowed_tasks=env.tasks("train"),
+                                benchmark=getattr(env, "benchmark", env.name), report=report)
+
+
 class AppWorldEnv:
     name = "appworld"
+    benchmark = "appworld"
 
     def __init__(self, a):
         self.a = a
@@ -352,7 +360,7 @@ class Search:
 
     def _a3_score(self, edit_text, instrs):
         import worldmodel
-        pairs = worldmodel.build_pairs(worldmodel.load_runs())
+        pairs = worldmodel.build_pairs(logged_train_runs(self.env))
         if len(pairs) < 5:
             return 0.0
         import numpy as np
@@ -537,8 +545,8 @@ def arm_a6(a, env):
     # the learned judge trains on logged gold-graded runs of the same benchmark
     # the shared log also holds final evaluations on dev tasks: keep only train-split rows
     import split_guard
-    train_runs, guard = split_guard.train_only(worldmodel.load_runs(aw.agent.RUNS / env.name / "runs.jsonl"),
-                                               env.tasks("train"))
+    guard = {}
+    train_runs = logged_train_runs(env, report=guard)
     split_guard.assert_train_only(train_runs, env.tasks("train"))
     res["learned"] = Search(env, a, f"{a.tag or 'a6'}_learned",
                             scorer=Scorer("learned", train_runs=train_runs, seed=a.seed)).run()
@@ -586,7 +594,7 @@ def arm_a11(a, env):
         pred = type("WM", (), {"predict": lambda self_, d, tasks: wm.predict(d, [env.instruction(t) for t in tasks])})()
     elif a.inner_scorer != "real":
         import predictors
-        runs = worldmodel.load_runs()
+        runs = logged_train_runs(env)
         fit_runs = [r for r in runs if not str(r.get("tag", "")).startswith(a.tag or "a11")]
         pred = predictors.Predictor(a.inner_scorer, fit_runs).fit(worldmodel.build_pairs(fit_runs))
         print(f"[a11] inner predictor {a.inner_scorer} fit on {len(pred.pairs)} logged pairs", flush=True)
@@ -653,19 +661,19 @@ def arm_a11(a, env):
 
 def arm_a2(a, env):
     import worldmodel
-    pairs = worldmodel.synthetic_pairs() if a.dry_run else worldmodel.build_pairs(worldmodel.load_runs())
+    pairs = worldmodel.synthetic_pairs() if a.dry_run else worldmodel.build_pairs(logged_train_runs(env))
     return worldmodel.a2(pairs, out=worldmodel.WM_DIR)
 
 
 def arm_a3(a, env):
     import worldmodel
-    pairs = worldmodel.synthetic_pairs() if a.dry_run else worldmodel.build_pairs(worldmodel.load_runs())
+    pairs = worldmodel.synthetic_pairs() if a.dry_run else worldmodel.build_pairs(logged_train_runs(env))
     return worldmodel.a3(pairs, k=a.k_neighbours, max_preds=a.max_preds)
 
 
 def arm_a9(a, env):
     import rewards
-    return rewards.compare(max_runs=a.max_runs, seed=a.seed)
+    return rewards.compare(max_runs=a.max_runs, seed=a.seed, runs=logged_train_runs(env))
 
 
 ARMS = {"a1": arm_a1, "a12": arm_a12, "a5": arm_a5, "a6": arm_a6, "a8": arm_a8, "a11": arm_a11,

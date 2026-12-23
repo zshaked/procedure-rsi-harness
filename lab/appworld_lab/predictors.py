@@ -48,7 +48,7 @@ def parent_texts(runs: list[dict]) -> dict[str, dict[str, str]]:
 class Predictor:
     def __init__(self, kind: str, runs: list[dict] | None = None):
         self.kind = kind
-        self.runs = runs if runs is not None else worldmodel.load_runs()
+        self.runs = runs if runs is not None else worldmodel.load_runs(allowed_tasks=worldmodel.aw.task_ids("train"))
         self.texts = parent_texts(self.runs)
         self.cal = (0.0, 0.0)
         self.model = None
@@ -118,7 +118,7 @@ def _spearman(x, y):
 
 def gate(tag: str = "", folds: int = 5, a3_max: int = 300, seed: int = 0, boot: int = 5000) -> dict:
     from sklearn.model_selection import GroupKFold
-    runs = worldmodel.load_runs()
+    runs = worldmodel.load_runs(allowed_tasks=worldmodel.aw.task_ids("train"))
     if tag:
         keep = {r["harness"] for r in runs if str(r.get("tag", "")).startswith(tag)}
         runs = [r for r in runs if r["harness"] in keep or r["harness"] == "plain"]

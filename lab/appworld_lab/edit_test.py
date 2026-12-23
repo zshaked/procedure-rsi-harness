@@ -143,7 +143,8 @@ def main():
     if a.dry_run:
         aw.agent.RUNS = aw.agent.RUNS / "dryrun"
     real = aw.agent.RUNS.parent if a.dry_run else aw.agent.RUNS
-    runs = worldmodel.load_runs(real / "appworld" / "runs.jsonl")
+    # train-split rows only, before the worst-task screen and the best-variant scan below
+    runs = worldmodel.load_runs(real / "appworld" / "runs.jsonl", allowed_tasks=aw.task_ids("train", 0))
     plain = {}
     for r in runs:
         if r["harness"] == "plain" and str(r.get("model", "")).startswith("z-ai") and \
