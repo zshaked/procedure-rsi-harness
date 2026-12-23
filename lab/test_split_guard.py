@@ -91,9 +91,10 @@ def test_loader_requires_an_allowlist_and_filters_before_anything_else():
             pass
     rep = {}
     rows = W.load_runs(path, allowed_tasks=TRAIN, report=rep)
-    assert [(r["benchmark"], r["task"]) for r in rows] == [("appworld", "t1_1"), ("appworld", "t1_2"), ("appworld", "t1_2"),
-                                                           ("appworld", "synth:a")]
-    assert rep["dropped_not_train"] == 2 and rep["dropped_other_benchmark"] == 1 and rep["kept"] == 4
+    assert [(r["benchmark"], r["task"]) for r in rows] == [("appworld", "t1_1"), ("appworld", "t1_2"), ("appworld", "t1_2")]
+    assert rep["dropped_not_train"] == 2 and rep["dropped_other_benchmark"] == 1 and rep["kept"] == 3
+    assert rep["dropped_synthetic"] == 1
+    assert len(W.load_runs(path, allowed_tasks=TRAIN, include_synthetic=True)) == 4
     # the parent mean and the pairs are built from filtered rows only
     pairs = W.build_pairs(rows)
     assert [p["task"] for p in pairs] == ["t1_2"] and pairs[0]["delta"] == 0.5
@@ -101,7 +102,35 @@ def test_loader_requires_an_allowlist_and_filters_before_anything_else():
     tau = W.load_runs(path, allowed_tasks=TRAIN, benchmark="tau2-airline")
     assert [(r["benchmark"], r["task"]) for r in tau] == [("tau2-airline", "t1_1")]
     everything = W.load_runs(path, allowed_tasks=W.ALL_SPLITS)
-    assert len(everything) == 6, "the explicit opt-out keeps every scored row of the benchmark"
+    assert len(everything) == 5, "the explicit opt-out keeps every scored real row of the benchmark"
+
+
+def test_synthetic_parent_cannot_move_a_real_parent_mean():
+    """A synthetic run is logged under its base task id. It must not reach parent means,
+    instructions, or the learned judge's training rows."""
+    import worldmodel as W
+    real = [{"benchmark": "appworld", "task": "t1_1", "score": 1.0, "harness": "plain", "instruction": "real", "trajectory": "x"},
+            {"benchmark": "appworld", "task": "t1_1", "score": 0.75, "harness": "h1", "parent_version": "plain",
+             "edit_diff": "+x", "instruction": "real", "trajectory": "x"}]
+    synth = {"benchmark": "appworld", "task": "t1_1", "score": 0.0, "harness": "plain", "instruction": "made up",
+             "synthetic": True, "trajectory": "x"}
+    clean = W.build_pairs(W.load_runs(_log(real), allowed_tasks=TRAIN))
+    mixed_rows = W.load_runs(_log([synth] + real), allowed_tasks=TRAIN)
+    mixed = W.build_pairs(mixed_rows)
+    assert len(clean) == len(mixed) == 1
+    assert clean[0]["delta"] == mixed[0]["delta"] == -0.25, "a synthetic parent changed a real delta"
+    assert mixed[0]["instruction"] == "real"
+    assert all(not r.get("synthetic") for r in mixed_rows), "synthetic rows reached a training consumer"
+    # the unguarded behaviour, to show the fixture really bites: +0.25 and the wrong instruction
+    leaky = W.build_pairs(W.load_runs(_log([synth] + real), allowed_tasks=TRAIN, include_synthetic=True))
+    assert leaky[0]["delta"] == 0.25 and leaky[0]["instruction"] == "made up"
+    # the judge (a6) fits on logged_train_runs, which never asks for synthetic rows
+    arms = (LAB / "appworld_lab" / "arms.py").read_text()
+    helper = arms[arms.index("def logged_train_runs("): arms.index("class AppWorldEnv")]
+    assert "include_synthetic" not in helper
+    for f in (LAB / "appworld_lab").glob("*.py"):
+        if f.name != "worldmodel.py":
+            assert "include_synthetic=True" not in f.read_text(), f"{f.name} opts into synthetic rows"
 
 
 def test_every_caller_names_its_allowlist():

@@ -32,15 +32,16 @@ ALL_SPLITS = object()  # explicit opt-out, only for diagnostics that fit nothing
 
 
 def load_runs(path: Path | None = None, *, allowed_tasks, benchmark: str | None = "appworld",
-              report: dict | None = None) -> list[dict]:
+              report: dict | None = None, include_synthetic: bool = False) -> list[dict]:
     """Scored rows of a run log, restricted to an allowlist of task ids.
 
     The run log is shared by every arm and also receives final evaluations on dev tasks, so a
     caller must say which tasks it may see: there is no unfiltered default. allowed_tasks is a
     collection of task ids (normally the train split), or ALL_SPLITS. benchmark must match the
     row's own benchmark field, because two benchmarks can use the same task id; None skips that
-    check. Synthetic-task rows are kept (they belong to no evaluation split). report, if given,
-    receives counts of what was dropped. Filtering happens here, before any parent mean, task
+    check. Synthetic-task rows are dropped unless include_synthetic is set: a synthetic run is
+    logged under its base task id with another instruction, so it would otherwise enter that
+    task's parent mean. report, if given, receives counts of what was dropped. Filtering happens here, before any parent mean, task
     selection or fit downstream."""
     import split_guard
     p = path or aw.agent.RUNS / "appworld" / "runs.jsonl"
@@ -56,9 +57,12 @@ def load_runs(path: Path | None = None, *, allowed_tasks, benchmark: str | None 
                 continue
             out.append(r)
     if allowed_tasks is ALL_SPLITS:
-        rep = {"rows_in": len(out), "kept": len(out), "unfiltered": True}
+        n = len(out)
+        if not include_synthetic:
+            out = [r for r in out if not split_guard.is_synthetic(r)]
+        rep = {"rows_in": n, "kept": len(out), "unfiltered": True, "dropped_synthetic": n - len(out)}
     else:
-        out, rep = split_guard.train_only(out, allowed_tasks, allow_synthetic=True)
+        out, rep = split_guard.train_only(out, allowed_tasks, allow_synthetic=include_synthetic)
     rep["dropped_other_benchmark"] = other
     if report is not None:
         report.update(rep)

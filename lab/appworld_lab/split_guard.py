@@ -11,6 +11,10 @@ It does not read or print any row content beyond the task id and the synthetic f
 from __future__ import annotations
 
 
+def is_synthetic(r) -> bool:
+    return bool(r.get("synthetic")) or str(r.get("task")).startswith("synth:")
+
+
 def train_only(runs, train_ids, *, exclude=(), allow_synthetic: bool = False):
     """Rows whose task is in train_ids and not in exclude. Returns (kept rows, counts)."""
     if isinstance(train_ids, str) or train_ids is None:
@@ -22,7 +26,7 @@ def train_only(runs, train_ids, *, exclude=(), allow_synthetic: bool = False):
     for r in runs:
         rep["rows_in"] += 1
         task = r.get("task")
-        if r.get("synthetic") or str(task).startswith("synth:"):
+        if is_synthetic(r):
             if not allow_synthetic:
                 rep["dropped_synthetic"] += 1
                 continue
