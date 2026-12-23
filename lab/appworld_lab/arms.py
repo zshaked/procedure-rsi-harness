@@ -535,10 +535,15 @@ def arm_a6(a, env):
     import worldmodel
     res = {}
     # the learned judge trains on logged gold-graded runs of the same benchmark
-    train_runs = worldmodel.load_runs(aw.agent.RUNS / env.name / "runs.jsonl")
+    # the shared log also holds final evaluations on dev tasks: keep only train-split rows
+    import split_guard
+    train_runs, guard = split_guard.train_only(worldmodel.load_runs(aw.agent.RUNS / env.name / "runs.jsonl"),
+                                               env.tasks("train"))
+    split_guard.assert_train_only(train_runs, env.tasks("train"))
     res["learned"] = Search(env, a, f"{a.tag or 'a6'}_learned",
                             scorer=Scorer("learned", train_runs=train_runs, seed=a.seed)).run()
     res["learned"]["judge_train_runs"] = len(train_runs)
+    res["learned"]["judge_split_guard"] = guard
     for s in [float(x) for x in a.noise.split(",") if x]:
         res[f"noise_{s}"] = Search(env, a, f"{a.tag or 'a6'}_noise{str(s).replace('.', 'p')}",
                                    scorer=Scorer("noisy", sigma=s, seed=a.seed)).run()
